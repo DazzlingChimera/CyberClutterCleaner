@@ -210,13 +210,9 @@ def main():
         if len(addons_on_disk()) == 2: break
         time.sleep(1)
     check("add-ons arrive in the person's own Firefox", len(addons_on_disk()), 2)
-    subprocess.run([REPORT, "open", "firefoximport"])
-    time.sleep(8)
-    title = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-Process firefox | Where-Object MainWindowTitle).MainWindowTitle"],
-                           capture_output=True, text=True).stdout.strip()
-    print("      the window says", ascii(title))
-    check("the import page opens", "Settings" in title)
+    check("the import page opens", opens("firefoximport", "Settings"))
     picture("import")
+    check("the blocked address opens", opens("blockedtest", "Problem loading page"))
     check("undo waits for Firefox to be closed", report("off", ALL).startswith("Firefox is open"))
     close_firefox()
     check("undo", report("off", ALL), "done")
@@ -244,6 +240,18 @@ def main():
     check("workplace add-on is kept", "work@example" in rules() and UBLOCK in rules())
     check("undo beside a workplace's rules", report("off", ALL), "done")
     check("workplace rules are exactly as before", rules(), work)
+
+
+def opens(page, title):
+    """The button works even while Firefox still shows its first welcome."""
+    subprocess.run([REPORT, "open", page])
+    for _ in range(20):
+        time.sleep(1)
+        now = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-Process firefox | Where-Object MainWindowTitle).MainWindowTitle"],
+                             capture_output=True, text=True).stdout
+        if title in now: return True
+    print("      the window says", ascii(now.strip()))
+    return False
 
 
 def picture(name):

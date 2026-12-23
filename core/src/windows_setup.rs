@@ -189,7 +189,10 @@ pub fn turn_off(items: Vec<Item>) -> Read<()> {
 /// Open Firefox, at one of our own addresses if given.
 pub fn open_firefox(address: Option<&str>) -> Read<()> {
     let (exe, _) = find_firefox()?.ok_or("Firefox isn't installed.")?;
-    Command::new(exe).args(address).spawn().map(|_| ()).map_err(|e| format!("Firefox couldn't be opened ({e})."))
+    let mut firefox = Command::new(exe);
+    // In a window of its own, because Firefox's first welcome page swallows addresses sent to its window.
+    if let Some(address) = address { firefox.args(["-new-window", address]); }
+    firefox.spawn().map(|_| ()).map_err(|e| format!("Firefox couldn't be opened ({e})."))
 }
 
 fn as_admin(job: &Job) -> Read<()> {

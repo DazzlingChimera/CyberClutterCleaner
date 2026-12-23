@@ -256,7 +256,7 @@ fn next_steps(offers: &[Offer]) -> Vec<Step> {
     let ours = |item| offers.iter().any(|o| o.item == item && o.state == State::Ours);
     let go = |page, text: &str| Step { text: text.into(), page: Some(page) };
     let mut steps = vec![
-        go(Page::Firefox, "If Firefox is open, close all its windows first. Then open it. The new settings start now, and add-ons can take a minute to appear."),
+        go(Page::Firefox, "If Firefox is open, close all its windows first. Then open it, and go through its short welcome if it shows one. Add-ons can take a minute to appear."),
         go(Page::FirefoxImport, "Bring over your bookmarks from Chrome or Edge. In the window that opens, choose your old browser. If it offers passwords, leave them out for now."),
         go(Page::Browsers, "Make Firefox the browser that opens your links. In Default apps, choose Firefox, then press Set default."),
     ];
