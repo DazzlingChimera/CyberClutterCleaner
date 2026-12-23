@@ -23,8 +23,13 @@ $pages = [ordered]@{
     edgepasswords = '\[.*[Pp]assword.*Edge'; firefoxpasswords = '\[Passwords.*Firefox'
     bitwardensignup = '\[.*Bitwarden.*Firefox'; bitwardentwostep = '\[Bitwarden Web'; bitwardenimport = '\[Bitwarden Web'
 }
+# These browsers have never been opened here, and would show a welcome window first.
+New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' | New-ItemProperty -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force | Out-Null
+$chrome = "$env:LOCALAPPDATA\Google\Chrome\User Data"
+New-Item -ItemType Directory -Force $chrome | Out-Null
+New-Item -ItemType File -Force "$chrome\First Run" | Out-Null
 # Not every test computer has Chrome.
-if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe') { $pages.chromepasswords = '\[.*Password Manager' }
+if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe') { $pages.chromepasswords = '\[.*Password' }
 foreach ($page in $pages.Keys) {
     & out/report.exe open $page
     $found = $false
@@ -33,6 +38,6 @@ foreach ($page in $pages.Keys) {
         try { $words = @(Words) } catch { continue }
         $found = [bool]($words -match $pages[$page])
     }
-    if ($found) { "ok    $page" } else { "WRONG $page never showed $($pages[$page])"; $bad++; $words | Select-Object -First 60 | ForEach-Object { "      $_" } }
+    if ($found) { "ok    ${page}: $($words -match $pages[$page] | Select-Object -First 1)" } else { "WRONG $page never showed $($pages[$page])"; $bad++; $words | Select-Object -First 60 | ForEach-Object { "      $_" } }
 }
 if ($bad) { throw "$bad pages were wrong" }

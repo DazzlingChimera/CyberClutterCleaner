@@ -23,6 +23,28 @@ function Find($type, $name, $seconds = 40) {
     }
     throw "Never saw the $name"
 }
+function FindInDialog($id) {
+    # Windows' own window for choosing a file is separate from ours, but belongs to the same program.
+    $mine = New-Object Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $app.Id)
+    $what = New-Object Windows.Automation.PropertyCondition($ui::AutomationIdProperty, $id)
+    for ($i = 0; $i -lt 60; $i++) {
+        $app.Refresh()
+        $windows = @($ui::RootElement.FindAll([Windows.Automation.TreeScope]::Children, $mine)) + @($ui::FromHandle($app.MainWindowHandle))
+        foreach ($w in $windows) {
+            $dialogs = @($w) + @($w.FindAll([Windows.Automation.TreeScope]::Children, $mine))
+            foreach ($d in $dialogs | Where-Object { $_.Current.ClassName -eq '#32770' }) {
+                $found = $d.FindFirst($all, $what)
+                if ($found) { return $found }
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    foreach ($w in $windows) {
+        "window [$($w.Current.Name)] $($w.Current.ClassName)" | Out-Host
+        foreach ($e in $w.FindAll($all, [Windows.Automation.Condition]::TrueCondition)) { "    $($e.Current.ControlType.ProgrammaticName) [$($e.Current.Name)] $($e.Current.AutomationId) $($e.Current.ClassName)" | Out-Host }
+    }
+    throw "Never saw $id in the window for choosing a file"
+}
 function Press($button) {
     $pattern = $null
     # Buttons that show and hide something are expanded instead of pressed.
@@ -98,10 +120,10 @@ try {
     Start-Sleep 1
     Picture '8-move'
     Press $choose
-    $box = Find 'Edit' 'File name:'
+    $box = FindInDialog '1148'
     $box.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($file)
     Picture '9-choose'
-    Press (Find 'Button' 'Open')
+    Press (FindInDialog '1')
     Find 'Text' '7 logins found' 90 | Out-Null
     Start-Sleep 1
     Picture '10-found'

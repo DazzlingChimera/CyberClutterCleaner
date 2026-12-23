@@ -72,6 +72,7 @@ class Offline:
             f.write(("\r\n" + "".join(f"127.0.0.9 {n}\r\n" for n in ["api.pwnedpasswords.com", *SITES])).encode())
         subprocess.run(["ipconfig", "/flushdns"], capture_output=True)
         self.server = http.server.ThreadingHTTPServer(("127.0.0.9", 443), Internet)
+        self.server.handle_error = lambda *_: None  # the program hangs up without saying goodbye, which is fine
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain("fake/cert.pem", "fake/key.pem")
         self.server.socket = tls.wrap_socket(self.server.socket, server_side=True)

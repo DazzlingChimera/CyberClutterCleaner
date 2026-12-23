@@ -2,7 +2,7 @@
 //! `report open updates` opens one of the listed pages instead.
 //! `report setup` prints the Firefox screen, `report on scams,ublock` and `report off scams` change it,
 //! and `report signer file.exe` says who signed a file.
-//! `report passwords file.csv` checks a password file. `report move file.csv` also deletes it, with any
+//! `report pick` opens the window for choosing a file. `report passwords file.csv` checks a password file. `report move file.csv` also deletes it, with any
 //! copies nearby, and puts every site on a to-do page on the desktop.
 use tuneup_core::firefox::Item;
 use tuneup_core::moving::Moving;
@@ -23,6 +23,7 @@ fn main() {
         ["off", list] => done(setup_system::turn_off(items(list))),
         #[cfg(windows)]
         ["signer", file] => println!("{}", setup_system::signer(file.as_ref()).unwrap_or_else(|e| e)),
+        ["pick"] => println!("{:?}", tuneup_core::passwords_system::pick(0)),
         ["passwords", file] => print(&chosen(file).1),
         ["move", file] => {
             let (mut m, _) = chosen(file);
