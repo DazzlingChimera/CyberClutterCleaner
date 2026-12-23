@@ -22,7 +22,7 @@ fn main() {
             let scratch = app.path().temp_dir()?.join("CyberClutterCleaner");
             WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("Cyber Clutter Cleaner")
-                .inner_size(980.0, 700.0)
+                .inner_size(980.0, 660.0)
                 .min_inner_size(480.0, 480.0)
                 .center()
                 .data_directory(scratch)

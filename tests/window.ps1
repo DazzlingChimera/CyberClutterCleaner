@@ -29,8 +29,6 @@ function Picture($name) {
     $img = New-Object Drawing.Bitmap $b.Width, $b.Height
     [Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
     $img.Save("$pwd/results/$name.png")
-    $img.Save("$pwd/results/$name.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
-    "PICTURE $name $([Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd/results/$name.jpg")))"
 }
 
 try {

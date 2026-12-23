@@ -13,7 +13,7 @@ This first version is the **quick check**. It looks at ten things and explains e
 | Password manager | Known browser add-ons and installed programs |
 | Browser | The default browser, and whether Firefox is installed |
 | Browser add-ons | Their description files in Chrome, Edge, Brave and Firefox |
-| Encryption | The status File Explorer uses for its padlock |
+| Encryption | The status File Explorer uses for its padlock. If Windows hides that from a standard account, whether encryption was on when the computer started |
 | "Allow this app?" prompts | The Windows setting for them |
 
 It never opens saved passwords, cookies or browsing history. If something can't be read, it says "We couldn't check", never that all is well.

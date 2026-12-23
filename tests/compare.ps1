@@ -99,6 +99,7 @@ function AsTester($command) {
 $cred = New-Object PSCredential("$env:COMPUTERNAME\tester", $pass)
 AsTester '/c "set SystemDrive=V:&& C:\shared\report.exe > C:\shared\standard-v.json 2>&1"'
 $v = Get-Content C:\shared\standard-v.json -Raw | ConvertFrom-Json
+# Here Windows hides the test drive's padlock from this account, so the answer comes from drive C instead.
 "      encrypted test drive, seen by a standard user: $($v.facts.encryption | ConvertTo-Json -Compress)"
 AsTester '/c C:\shared\report.exe > C:\shared\standard.json 2>&1'
 $s = Get-Content C:\shared\standard.json -Raw
