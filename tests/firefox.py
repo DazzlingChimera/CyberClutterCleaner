@@ -108,13 +108,13 @@ class Hotel(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
     def do_GET(self):
-        host = self.headers["Host"]
+        host = self.headers["Host"].split(":")[0]
         if host == "detect.test" or self.path == "/hop":
             self.send_response(302)
-            self.send_header("Location", "http://login.hotel.test/" + ("hop" if host == "detect.test" else "login"))
+            self.send_header("Location", "http://login.hotel.test:8080/" + ("hop" if host == "detect.test" else "login"))
             self.send_header("Content-Length", "0")
             return self.end_headers()
-        page = b'<link rel=stylesheet href="http://cdn.hotel.test/a.css"><title>Hotel sign-in</title>'
+        page = b'<link rel=stylesheet href="http://cdn.hotel.test:8080/a.css"><title>Hotel sign-in</title>'
         self.send_response(200)
         self.send_header("Content-Type", "text/css" if host == "cdn.hotel.test" else "text/html")
         self.send_header("Content-Length", str(0 if host == "cdn.hotel.test" else len(page)))
@@ -123,28 +123,30 @@ class Hotel(http.server.BaseHTTPRequestHandler):
             self.wfile.write(page)
 
 
-def hotel():
+def hotel(ublock):
     old = open(HOSTS, "rb").read()
     silent = socket.create_server(("127.0.0.7", 443), backlog=50)  # accepts, but never answers, like a hotel that blocks Quad9
-    server = http.server.ThreadingHTTPServer(("127.0.0.6", 80), Hotel)
+    server = http.server.ThreadingHTTPServer(("127.0.0.6", 8080), Hotel)  # Windows itself holds port 80 on some of these machines
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with open(HOSTS, "ab") as f:
             f.write(b"\r\n127.0.0.6 detect.test login.hotel.test cdn.hotel.test\r\n127.0.0.7 dns.quad9.net\r\n")
         subprocess.run(["ipconfig", "/flushdns"], capture_output=True)
-        d = driver({"network.captive-portal-service.enabled": True, "captivedetect.canonicalURL": "http://detect.test/canonical.html",
+        d = driver({"network.captive-portal-service.enabled": True, "captivedetect.canonicalURL": "http://detect.test:8080/canonical.html",
                     "network.trr.exclude-etc-hosts": False})
         try:
-            deadline = time.time() + 5
+            # It can't download itself here, and it's what used to hold up the sign-in page.
+            d.install_addon(ublock, temporary=False)
+            check("uBlock Origin is in place", UBLOCK in settings(d)["addons"])
+            time.sleep(5)
             d.set_context("chrome")
-            while time.time() < deadline: time.sleep(.5)
             d.execute_script('Cc["@mozilla.org/network/captive-portal-service;1"].getService(Ci.nsICaptivePortalService).recheckCaptivePortal()')
             time.sleep(3)
             check("Firefox notices the sign-in page", d.execute_script(
                 'return Cc["@mozilla.org/network/captive-portal-service;1"].getService(Ci.nsICaptivePortalService).state'), 3)
             start, title = time.time(), ""
             d.execute_script("CaptivePortalWatcher.ensureCaptivePortalTab()")
-            while time.time() - start < 40 and title != "Hotel sign-in":
+            while time.time() - start < 30 and title != "Hotel sign-in":
                 title = d.execute_script("return gBrowser.selectedTab.label")
                 time.sleep(.3)
             print(f"      sign-in page after {time.time() - start:.1f} seconds")
@@ -196,9 +198,11 @@ def main():
         print("      blocked address shows", blocked[:120])
         check("scam test site stays blocked", blocked.startswith("about:neterror?e=dnsNotFound"))
         d.save_screenshot("results/blocked.png")
+        ublock = os.path.abspath("ublock.xpi")
+        shutil.copy(os.path.join(d.capabilities["moz:profile"], "extensions", UBLOCK + ".xpi"), ublock)
     finally:
         d.quit()
-    hotel()
+    hotel(ublock)
 
     # The way a person does it: their own Firefox, their own profile.
     subprocess.run([REPORT, "open", "firefox"])
@@ -208,6 +212,10 @@ def main():
     check("add-ons arrive in the person's own Firefox", len(addons_on_disk()), 2)
     subprocess.run([REPORT, "open", "firefoximport"])
     time.sleep(8)
+    title = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-Process firefox | Where-Object MainWindowTitle).MainWindowTitle"],
+                           capture_output=True, text=True).stdout.strip()
+    print("      the window says", ascii(title))
+    check("the import page opens", "Settings" in title)
     picture("import")
     check("undo waits for Firefox to be closed", report("off", ALL).startswith("Firefox is open"))
     close_firefox()
