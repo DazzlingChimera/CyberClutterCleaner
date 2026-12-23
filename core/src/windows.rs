@@ -1,12 +1,13 @@
 //! Reads facts from Windows as a normal user. Everything here only reads.
 use crate::browsers;
-use crate::dates::{from_ole, Day};
+use crate::dates::{from_fix_date, from_ole, Day};
 use crate::facts::*;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 use windows::core::{w, BSTR};
 use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::NetworkManagement::WindowsFirewall::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::UpdateAgent::*;
@@ -33,7 +34,7 @@ fn start<T: Send + 'static>(check: fn() -> Read<T>) -> mpsc::Receiver<Read<T>> {
 
 pub fn read() -> Facts {
     let (os, updates, encryption, browser) = (start(os), start(updates), start(encryption), start(default_browser));
-    let (antivirus, firewall) = (start(|| security(4)), start(|| security(1)));
+    let (antivirus, firewall) = (start(|| security(4)), start(firewall));
     let (asks, firefox, ext) = (start(asks_before_changes), start(firefox_installed), start(extensions));
     let (programs, running) = (start(programs), start(running));
     let deadline = std::time::Instant::now() + Duration::from_secs(15);
@@ -87,8 +88,31 @@ fn updates() -> Read<Updates> {
                 }
             }
         }
+        // The history is empty after a big Windows upgrade, so ask the list of installed fixes instead.
+        if last.is_none() { last = newest_fix()?; }
         Ok(Updates { last_installed: last, restart_needed })
     }
+}
+
+#[derive(serde::Deserialize)]
+struct Fix {
+    #[serde(rename = "Description")]
+    description: Option<String>,
+    #[serde(rename = "InstalledOn")]
+    installed_on: Option<String>,
+}
+
+fn newest_fix() -> Read<Option<Day>> {
+    let look = || -> Read<Option<Day>> {
+        let wmi = wmi::WMIConnection::new().map_err(say)?;
+        let fixes: Vec<Fix> = wmi.raw_query("SELECT Description, InstalledOn FROM Win32_QuickFixEngineering").map_err(say)?;
+        Ok(fixes.iter()
+            .filter(|f| f.description.as_deref() == Some("Security Update"))
+            .filter_map(|f| from_fix_date(f.installed_on.as_deref()?))
+            .max())
+    };
+    // On its own thread, because this part of Windows wants a different setup.
+    std::thread::spawn(look).join().unwrap_or_else(|_| Err("the check crashed".into()))
 }
 
 #[link(name = "wscapi", kind = "raw-dylib")]
@@ -110,6 +134,18 @@ fn security(provider: u32) -> Read<Health> {
         1 => Err("Windows Security service isn't running".into()),
         e => Err(format!("error {e:#x}")),
     }
+}
+
+/// Windows' own firewall, or another one that Windows Security vouches for.
+fn firewall() -> Read<Health> {
+    let mut all_on = true;
+    unsafe {
+        let policy: INetFwPolicy2 = CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER).map_err(say)?;
+        for profile in [NET_FW_PROFILE2_DOMAIN, NET_FW_PROFILE2_PRIVATE, NET_FW_PROFILE2_PUBLIC] {
+            all_on &= policy.get_FirewallEnabled(profile).map_err(say)?.as_bool();
+        }
+    }
+    if all_on || security(1) == Ok(Health::Good) { Ok(Health::Good) } else { Ok(Health::Bad) }
 }
 
 /// The value File Explorer uses for its padlock icon. The official BitLocker calls need admin rights.

@@ -4,7 +4,7 @@ mkdirSync("results", { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let target;
-for (let i = 0; i < 60 && !target; i++) {
+for (let i = 0; i < 25 && !target; i++) {
   await wait(1000);
   try { target = (await (await fetch("http://127.0.0.1:9222/json")).json()).find((t) => t.type === "page"); } catch {}
 }

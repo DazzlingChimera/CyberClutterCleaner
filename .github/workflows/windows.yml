@@ -50,6 +50,17 @@ jobs:
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
           Start-Process out/CyberClutterCleaner.exe
           node tests/window.mjs
+          $code = $LASTEXITCODE
+          Get-Process | Where-Object Name -match 'Cyber|msedgewebview2' | Format-Table Name, Id, MainWindowTitle
+          Get-CimInstance Win32_Process -Filter "name='msedgewebview2.exe'" | Select-Object -First 1 -ExpandProperty CommandLine
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2 } -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.SystemInformation]::VirtualScreen
+          $img = New-Object Drawing.Bitmap $b.Width, $b.Height
+          [Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+          New-Item -ItemType Directory -Force results | Out-Null
+          $img.Save("$pwd/results/desktop.png")
+          exit $code
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "results-${{ matrix.os }}", path: results }
