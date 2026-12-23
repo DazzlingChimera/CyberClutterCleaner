@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cyber Clutter Cleaner</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="side">
+  <h1 id="headline" tabindex="-1">Let's look at how safe this computer is</h1>
+  <p id="summary">This takes about 15 seconds. It only looks. It won't change anything or send your results anywhere.</p>
+  <ul id="counts" class="counts" hidden></ul>
+  <div class="actions">
+    <button id="check" class="primary" type="button">Start the check</button>
+    <button id="copy" class="quiet" type="button" hidden>Copy results</button>
+    <button id="close" class="quiet" type="button">Close</button>
+  </div>
+  <p id="notice" class="notice" role="status"></p>
+</header>
+<main id="results"></main>
+<script src="app.js"></script>
+</body>
+</html>

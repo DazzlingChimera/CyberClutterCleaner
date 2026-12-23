@@ -1,0 +1,418 @@
+//! What each fact means for the person. No Windows calls here, so every rule can be tested anywhere.
+use crate::dates::{day, Day};
+use crate::facts::*;
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status { Good, Attention, Unknown }
+
+/// Settings pages the app may open. The screens can only ask for one of these by name.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Page { Updates, Security, Encryption, Programs, Browsers }
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Finding {
+    pub id: &'static str,
+    pub status: Status,
+    pub title: String,
+    /// One sentence: why it matters.
+    pub why: String,
+    /// One sentence: what happens if it is skipped. Empty when nothing needs doing.
+    pub if_skipped: String,
+    pub items: Vec<String>,
+    pub page: Option<Page>,
+    /// Technical reason, shown under "details" when a check could not run.
+    pub detail: String,
+}
+
+fn finding(id: &'static str, status: Status, title: &str, why: &str, if_skipped: &str, page: Option<Page>) -> Finding {
+    Finding { id, status, title: title.into(), why: why.into(), if_skipped: if_skipped.into(), items: vec![], page, detail: String::new() }
+}
+
+fn unknown(id: &'static str, what: &str, page: Option<Page>, detail: &str) -> Finding {
+    let next = if page.is_some() { "This doesn't mean something is wrong. You can look yourself with the button below." }
+               else { "This doesn't mean something is wrong, only that we can't tell." };
+    Finding { detail: detail.into(), ..finding(id, Status::Unknown, &format!("We couldn't check {what}"), next, "", page) }
+}
+
+use Status::*;
+
+/// Windows 11 builds, with the last day of updates for Home and Pro, then for Enterprise and Education.
+/// From Microsoft's Windows 11 release information page, read on 22 December 2026.
+const WINDOWS_11: [(u32, Day, Day); 4] = [
+    (26100, day(2026, 10, 13), day(2027, 10, 12)),
+    (26200, day(2027, 10, 12), day(2028, 10, 10)),
+    (26300, day(2028, 10, 10), day(2029, 10, 9)),
+    (28000, day(2028, 3, 14), day(2029, 3, 13)),
+];
+const WINDOWS_10_LAST: u32 = 19045;
+const WINDOWS_10_END: Day = day(2027, 10, 12);
+
+fn windows_version(f: &Facts, today: Day) -> Finding {
+    let id = "windows-version";
+    let page = Some(Page::Updates);
+    let os = match &f.os { Ok(o) => o, Err(e) => return unknown(id, "your version of Windows", page, e) };
+    // Special editions have their own dates, so don't guess.
+    if os.edition.starts_with("Server") || os.edition.contains("EnterpriseS") {
+        return unknown(id, "how long this version of Windows is supported", page, &os.edition);
+    }
+    let old = |title: &str| finding(id, Attention, title,
+        "Microsoft has stopped fixing security holes in this version.",
+        "New holes stay open, and attackers look for computers like this.", page);
+    if os.build < 22000 {
+        if os.build < WINDOWS_10_LAST || today > WINDOWS_10_END { return old("Windows is too old to be safe"); }
+        return finding(id, Attention, "You have Windows 10, which needs signing up for security updates",
+            "Microsoft only sends security updates to Windows 10 computers that are enrolled, and only until October 12, 2027.",
+            "If it isn't enrolled, new security holes stay open.", page);
+    }
+    if os.build < WINDOWS_11[0].0 { return old("Windows needs a newer version"); }
+    let Some(&(_, home, work)) = WINDOWS_11.iter().find(|r| r.0 == os.build) else {
+        return unknown(id, "whether this version of Windows is supported", page, &format!("build {}", os.build));
+    };
+    let business = os.edition.starts_with("Enterprise") || os.edition.starts_with("Education");
+    let consumer = os.edition.starts_with("Core") || os.edition.starts_with("Professional");
+    if !consumer && !business {
+        return unknown(id, "how long this version of Windows is supported", page, &os.edition);
+    }
+    if today > if consumer { home } else { work } { return old("Windows needs a newer version"); }
+    finding(id, Good, "Your version of Windows still gets security updates", "Microsoft is still fixing it.", "", page)
+}
+
+fn updates(f: &Facts, today: Day) -> Finding {
+    let id = "updates";
+    let page = Some(Page::Updates);
+    let skipped = "Known security holes stay open until the updates are in.";
+    let u = match &f.updates { Ok(u) => u, Err(e) => return unknown(id, "Windows updates", page, e) };
+    if u.restart_needed {
+        return finding(id, Attention, "Windows needs a restart to finish updating",
+            "Updates only protect you once the restart is done.", skipped, page);
+    }
+    match u.last_installed {
+        None => unknown(id, "when Windows was last updated", page, "no update history"),
+        // A date in the future means the clock or the history is wrong.
+        Some(d) if d > today + 1 => unknown(id, "when Windows was last updated", page, "date in the future"),
+        // Security updates come monthly, so 45 days leaves room for a late one.
+        Some(d) if today - d <= 45 => finding(id, Good, "Windows has been updated recently",
+            "Updates close the holes attackers use.", "", page),
+        Some(d) => finding(id, Attention, &format!("Windows hasn't been updated for {} days", today - d),
+            "Microsoft sends security fixes every month.", skipped, page),
+    }
+}
+
+fn health(id: &'static str, r: &Read<Health>, name: &str, bad: &str, why: &str, skipped: &str) -> Finding {
+    let page = Some(Page::Security);
+    match r {
+        Err(e) => unknown(id, &format!("your {name}"), page, e),
+        Ok(Health::Good) => finding(id, Good, &format!("Your {name} is on"), why, "", page),
+        Ok(Health::NotMonitored) => unknown(id, &format!("your {name}"), page, "not monitored by Windows"),
+        Ok(Health::Snoozed) => finding(id, Attention, &format!("Your {name} is paused"), why, skipped, page),
+        Ok(Health::Bad) => finding(id, Attention, &format!("Your {name} is {bad}"), why, skipped, page),
+    }
+}
+
+fn encryption(f: &Facts) -> Finding {
+    let id = "encryption";
+    let page = Some(Page::Encryption);
+    let why = "If the computer is lost or stolen, encryption keeps a stranger from reading your files.";
+    match &f.encryption {
+        Err(e) => unknown(id, "whether your files are encrypted", page, e),
+        Ok(Encryption::On) => finding(id, Good, "Your files are encrypted", why, "", page),
+        Ok(Encryption::InProgress) => finding(id, Attention, "Windows hasn't finished encrypting your files", why,
+            "Leave the computer on and plugged in until it finishes. Files aren't fully protected before then.", page),
+        Ok(Encryption::Paused) => finding(id, Attention, "Encryption is paused or being turned off", why,
+            "Anyone who takes the computer could read what's on it until it's back on.", page),
+        Ok(Encryption::NotFinished) => finding(id, Attention, "Encryption isn't finished being set up", why,
+            "Windows is waiting for you to sign in with a Microsoft account, which is where it saves your recovery key.", page),
+        Ok(Encryption::Off) => finding(id, Attention, "Your files aren't encrypted", why,
+            "Anyone who takes the computer could read what's on it. Don't turn this on until your recovery key is saved somewhere else.", page),
+        Ok(Encryption::NotAvailable) => unknown(id, "whether your files can be encrypted", page, "Windows says this drive can't be"),
+    }
+}
+
+fn asks_first(f: &Facts) -> Finding {
+    let id = "asks-first";
+    let why = "The \"Do you want to allow this?\" box stops programs from quietly changing your computer.";
+    match &f.asks_before_changes {
+        Err(e) => unknown(id, "whether Windows asks before big changes", None, e),
+        Ok(true) => finding(id, Good, "Windows asks before programs make big changes", why, "", None),
+        Ok(false) => finding(id, Attention, "Windows doesn't ask before programs make big changes", why,
+            "A bad download could take over the computer without you seeing anything.", None),
+    }
+}
+
+fn browser(f: &Facts) -> Finding {
+    let id = "browser";
+    let page = Some(Page::Browsers);
+    let why = "Firefox lets us add a strong ad and scam blocker that Chrome no longer allows.";
+    let skipped = "You'll keep seeing more ads, including fake ones made by scammers.";
+    match (&f.default_browser, &f.firefox_installed) {
+        (Err(e), _) => unknown(id, "which browser you use", page, e),
+        (Ok(Browser::Firefox), _) => finding(id, Good, "You already use Firefox", why, "", page),
+        (Ok(_), Ok(true)) => finding(id, Attention, "You have Firefox, but links open in another browser", why, skipped, page),
+        (Ok(b), Ok(false)) => {
+            let name = match b { Browser::Chrome => "Chrome", Browser::Edge => "Edge", _ => "another browser" };
+            finding(id, Attention, &format!("You use {name}"), why, skipped, None)
+        }
+        (Ok(_), Err(e)) => unknown(id, "whether Firefox is installed", page, e),
+    }
+}
+
+/// Chrome, Edge and Firefox IDs of password managers, with the name to show.
+const PASSWORD_MANAGERS: [(&str, &str); 24] = [
+    ("nngceckbapebfimnlniiiahkandclblb", "Bitwarden"),
+    ("jbkfoedolllekgbhcbcoahefnbanhhlh", "Bitwarden"),
+    ("{446900e4-71c2-419f-a6a7-df9c091e268b}", "Bitwarden"),
+    ("aeblfdkhhhdcdjpifhhbdiojplfjncoa", "1Password"),
+    ("dppgmdbiimibapkepcbdbmkaabgiofem", "1Password"),
+    ("{d634138d-c276-4fc8-924b-40a0ea21d284}", "1Password"),
+    ("hdokiejnpimakedhajhdlcegeplioahd", "LastPass"),
+    ("bbcinlkgjjkejfdpemiealijmmooekmp", "LastPass"),
+    ("support@lastpass.com", "LastPass"),
+    ("ghmbeldphafepmbegfdlkpapadhbakde", "Proton Pass"),
+    ("78272b6fa58f4a1abaac99321d503a20@proton.me", "Proton Pass"),
+    ("fdjamakpfbbddfjaooikfcpapjohcfmg", "Dashlane"),
+    ("gehmmocbbkpblljhkekmfhjpfbkclbph", "Dashlane"),
+    ("jetpack-extension@dashlane.com", "Dashlane"),
+    ("oboonakemofpalcgghocfoadofidjkkk", "KeePassXC"),
+    ("keepassxc-browser@keepassxc.org", "KeePassXC"),
+    ("bfogiafebfohielmmehodmfbbebbbpei", "Keeper"),
+    ("lfochlioelphaglamdcakfjemolpichk", "Keeper"),
+    ("mpfckamfocjknfipmpjdkkebpnieooca", "Keeper"),
+    ("KeeperFFStoreExtension@KeeperSecurityInc", "Keeper"),
+    ("eiaeiblijfjekdanodkjadfinkhbfgcd", "NordPass"),
+    ("nordpassStandalone@nordsecurity.com", "NordPass"),
+    ("rf-firefox@siber.com", "RoboForm"),
+    ("password-manager-firefox-extension@apple.com", "iCloud Passwords"),
+];
+/// How the name starts in the installed-programs list, with the name to show.
+const PASSWORD_PROGRAMS: [(&str, &str); 12] = [
+    ("Bitwarden", "Bitwarden"),
+    ("8bitSolutionsLLC.bitwardendesktop", "Bitwarden"),
+    ("1Password", "1Password"),
+    ("LastPass", "LastPass"),
+    ("Proton Pass", "Proton Pass"),
+    ("Dashlane", "Dashlane"),
+    ("KeePassXC", "KeePassXC"),
+    ("KeePass Password Safe", "KeePass"),
+    ("Keeper Password Manager", "Keeper"),
+    ("NordPass", "NordPass"),
+    ("RoboForm", "RoboForm"),
+    ("Enpass", "Enpass"),
+];
+
+/// Blockers that need to see every page to do their job.
+const KNOWN_BLOCKERS: [&str; 4] = [
+    "cjpalhdlnbpafiamejdnhcphjbkeiagm", "ddkjiahejlhfcafbddmgiahcphecmpfh",
+    "uBlock0@raymondhill.net", "jid1-MnnxcxisBPnSXQ@jetpack",
+];
+
+fn password_manager(f: &Facts) -> Finding {
+    let id = "password-manager";
+    let mut names: Vec<&str> = vec![];
+    if let Ok(list) = &f.extensions {
+        names.extend(PASSWORD_MANAGERS.iter().filter(|(i, _)| list.iter().any(|e| e.id == *i)).map(|(_, n)| *n));
+    }
+    if let Ok(list) = &f.programs {
+        names.extend(PASSWORD_PROGRAMS.iter().filter(|(n, _)| list.iter().any(|p| starts_with(p, n))).map(|(_, n)| *n));
+    }
+    names.sort();
+    names.dedup();
+    let why = "It remembers a different strong password for every site, so one leak can't open your other accounts.";
+    if !names.is_empty() {
+        return finding(id, Good, &format!("You have a password manager ({})", names.join(", ")), why, "", None);
+    }
+    if let Some(e) = f.extensions.as_ref().err().or(f.programs.as_ref().err()) {
+        return unknown(id, "whether you have a password manager", None, e);
+    }
+    finding(id, Attention, "We didn't find a password manager", why,
+        "If you reuse a password, one leaked website can give away the rest.", None)
+}
+
+fn extensions(f: &Facts) -> Finding {
+    let id = "extensions";
+    let why = "Browser add-ons that can see every page can also see what you type, including at your bank.";
+    let list = match &f.extensions { Ok(l) => l, Err(e) => return unknown(id, "your browser add-ons", None, e) };
+    let mut items: Vec<String> = list.iter()
+        .filter(|e| e.sees_everything && !KNOWN_BLOCKERS.contains(&e.id.as_str())
+            && !PASSWORD_MANAGERS.iter().any(|(i, _)| *i == e.id))
+        .map(|e| format!("{} (in {})", e.name, e.browser)).collect();
+    items.sort();
+    items.dedup();
+    match items.len() {
+        0 => finding(id, Good, "No unfamiliar add-ons in Chrome, Edge, Brave or Firefox", why, "", None),
+        n => Finding { items, ..finding(id, Attention,
+            &if n == 1 { "1 browser add-on can see every page you visit".to_string() } else { format!("{n} browser add-ons can see every page you visit") },
+            why, "Keep the ones you know and use. Remove any you don't remember adding.", None) },
+    }
+}
+
+/// Name to look for in installed programs, start of the running file's name, and name to show.
+const REMOTE_CONTROL: [(&str, &str, &str); 16] = [
+    ("AnyDesk", "anydesk", "AnyDesk"),
+    ("TeamViewer", "teamviewer", "TeamViewer"),
+    ("RustDesk", "rustdesk", "RustDesk"),
+    ("UltraViewer", "ultraviewer", "UltraViewer"),
+    ("ScreenConnect", "screenconnect", "ScreenConnect"),
+    ("ConnectWise Control", "connectwisecontrol", "ScreenConnect"),
+    ("Supremo", "supremo", "Supremo"),
+    ("LogMeIn", "logmein", "LogMeIn"),
+    ("GoToAssist", "gotoassist", "GoToAssist"),
+    ("Splashtop", "srserver", "Splashtop"),
+    ("AweSun", "awesun", "AweSun"),
+    ("Zoho Assist", "zohomeeting", "Zoho Assist"),
+    ("DWAgent", "dwagent", "DWAgent"),
+    ("Remote Utilities", "rutserv", "Remote Utilities"),
+    ("Chrome Remote Desktop", "remoting_host", "Chrome Remote Desktop"),
+    ("Ammyy", "aa_v3", "Ammyy Admin"),
+];
+
+fn starts_with(text: &str, start: &str) -> bool {
+    text.get(..start.len()).is_some_and(|t| t.eq_ignore_ascii_case(start))
+}
+
+fn remote_control(f: &Facts) -> Finding {
+    let id = "remote-control";
+    let why = "Phone scammers often talk people into installing these so they can control the computer.";
+    let mut items: Vec<String> = REMOTE_CONTROL.iter().filter(|(program, file, _)| {
+        f.programs.as_ref().is_ok_and(|l| l.iter().any(|p| starts_with(p, program)))
+            || f.running.as_ref().is_ok_and(|l| l.iter().any(|p| starts_with(p, file)))
+    }).map(|t| t.2.to_string()).collect();
+    items.sort();
+    items.dedup();
+    if !items.is_empty() {
+        return Finding { items, ..finding(id, Attention, "This computer has remote-control software", why,
+            "If you or someone you trust set this up, it's fine to keep. If not, remove it and ask for help.", Some(Page::Programs)) };
+    }
+    // Only a complete look can say that nothing was found.
+    if let Some(e) = f.programs.as_ref().err().or(f.running.as_ref().err()) {
+        return unknown(id, "for remote-control programs", Some(Page::Programs), e);
+    }
+    finding(id, Good, "We didn't find any common remote-control programs", why, "", None)
+}
+
+/// Findings in the order they should be dealt with.
+pub fn evaluate(f: &Facts, today: Day) -> Vec<Finding> {
+    vec![
+        remote_control(f),
+        health("antivirus", &f.antivirus, "virus protection", "off or out of date", "It stops most harmful downloads before they run.",
+            "A bad download could run without anything stopping it."),
+        windows_version(f, today),
+        updates(f, today),
+        password_manager(f),
+        browser(f),
+        extensions(f),
+        health("firewall", &f.firewall, "firewall", "off", "It blocks strangers on the same network from connecting to your computer.",
+            "Other devices could reach this computer, especially on public Wi-Fi."),
+        encryption(f),
+        asks_first(f),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TODAY: Day = day(2026, 12, 23);
+
+    fn healthy() -> Facts {
+        Facts {
+            os: Ok(Os { build: 26200, edition: "Core".into() }),
+            updates: Ok(Updates { last_installed: Some(TODAY - 10), restart_needed: false }),
+            antivirus: Ok(Health::Good), firewall: Ok(Health::Good), encryption: Ok(Encryption::On),
+            asks_before_changes: Ok(true), default_browser: Ok(Browser::Firefox), firefox_installed: Ok(true),
+            extensions: Ok(vec![]), programs: Ok(vec!["Bitwarden".into()]), running: Ok(vec!["explorer.exe".into()]),
+        }
+    }
+    fn get(f: &Facts, id: &str) -> Finding { evaluate(f, TODAY).into_iter().find(|x| x.id == id).unwrap() }
+    fn status(f: &Facts, id: &str) -> Status { get(f, id).status }
+
+    #[test]
+    fn healthy_computer_is_all_good() {
+        for x in evaluate(&healthy(), TODAY) { assert_eq!(x.status, Good, "{}", x.id); }
+    }
+
+    #[test]
+    fn a_failed_read_is_never_good() {
+        for x in evaluate(&Facts::unreadable("blocked"), TODAY) {
+            assert_eq!(x.status, Unknown, "{}", x.id);
+            assert_eq!(x.detail, "blocked");
+        }
+    }
+
+    /// Break one read at a time: something must say so, and nothing may become more reassuring.
+    #[test]
+    fn each_single_failure_shows() {
+        let no = || "blocked".to_string();
+        let broken: Vec<(&str, Facts)> = vec![
+            ("windows-version", Facts { os: Err(no()), ..healthy() }),
+            ("updates", Facts { updates: Err(no()), ..healthy() }),
+            ("antivirus", Facts { antivirus: Err(no()), ..healthy() }),
+            ("firewall", Facts { firewall: Err(no()), ..healthy() }),
+            ("encryption", Facts { encryption: Err(no()), ..healthy() }),
+            ("asks-first", Facts { asks_before_changes: Err(no()), ..healthy() }),
+            ("browser", Facts { default_browser: Err(no()), ..healthy() }),
+            ("extensions", Facts { extensions: Err(no()), ..healthy() }),
+            ("remote-control", Facts { programs: Err(no()), ..healthy() }),
+            ("remote-control", Facts { running: Err(no()), ..healthy() }),
+            ("password-manager", Facts { programs: Err(no()), ..healthy() }),
+        ];
+        for (id, f) in broken { assert_eq!(status(&f, id), Unknown, "{id}"); }
+    }
+
+    #[test]
+    fn windows_versions() {
+        let v = |build, edition: &str| status(&Facts { os: Ok(Os { build, edition: edition.into() }), ..healthy() }, "windows-version");
+        assert_eq!(v(26100, "Core"), Attention);
+        assert_eq!(v(26100, "Professional"), Attention);
+        assert_eq!(v(26100, "Enterprise"), Good);
+        assert_eq!(v(26300, "Core"), Good);
+        assert_eq!(v(22631, "Core"), Attention);
+        assert_eq!(v(19045, "Core"), Attention);
+        assert_eq!(v(19044, "EnterpriseS"), Unknown);
+        assert_eq!(v(26100, "ServerDatacenter"), Unknown);
+        assert_eq!(v(29999, "Core"), Unknown);
+    }
+
+    #[test]
+    fn update_age() {
+        let v = |last_installed, restart_needed| status(&Facts { updates: Ok(Updates { last_installed, restart_needed }), ..healthy() }, "updates");
+        assert_eq!(v(Some(TODAY - 45), false), Good);
+        assert_eq!(v(Some(TODAY - 46), false), Attention);
+        assert_eq!(v(Some(TODAY), true), Attention);
+        assert_eq!(v(None, false), Unknown);
+        assert_eq!(v(Some(TODAY + 30), false), Unknown);
+    }
+
+    #[test]
+    fn only_finished_encryption_is_good() {
+        for e in [Encryption::Off, Encryption::InProgress, Encryption::Paused, Encryption::NotFinished, Encryption::NotAvailable] {
+            assert_ne!(status(&Facts { encryption: Ok(e), ..healthy() }, "encryption"), Good, "{e:?}");
+        }
+    }
+
+    #[test]
+    fn password_managers() {
+        let f = Facts { programs: Ok(vec!["KeePassXC".into()]), ..healthy() };
+        assert_eq!(get(&f, "password-manager").title, "You have a password manager (KeePassXC)");
+        let f = Facts { programs: Ok(vec!["Notepad".into()]), ..healthy() };
+        assert_eq!(status(&f, "password-manager"), Attention);
+        let e = Extension { id: "nngceckbapebfimnlniiiahkandclblb".into(), name: "Bitwarden".into(), browser: "Chrome", sees_everything: true };
+        let f = Facts { extensions: Ok(vec![e]), ..f };
+        assert_eq!(status(&f, "password-manager"), Good);
+        assert_eq!(status(&f, "extensions"), Good);
+    }
+
+    #[test]
+    fn remote_control_found_while_only_running() {
+        let f = Facts { running: Ok(vec!["AnyDesk (1).exe".into()]), ..healthy() };
+        assert_eq!(get(&f, "remote-control").items, ["AnyDesk"]);
+    }
+
+    #[test]
+    fn having_firefox_is_not_the_same_as_using_it() {
+        let f = Facts { default_browser: Ok(Browser::Edge), ..healthy() };
+        assert_eq!(status(&f, "browser"), Attention);
+    }
+}

@@ -1,0 +1,164 @@
+//! Reads the list of installed browser extensions from their own description files.
+//! It never opens browser history, cookies or saved passwords.
+use crate::facts::{Extension, Read};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::Path;
+
+const EVERY_SITE: [&str; 5] = ["<all_urls>", "*://*/*", "http://*/*", "https://*/*", "file:///*"];
+
+/// Parts of the browser itself, which people did not add and cannot remove.
+const BUILT_IN: [&str; 3] = [
+    "nmmhkkegccagdldgiimedpiccmgmieda", // Chrome Web Store payments
+    "ghbmnnjooekpmoecnnnilnnbdlolhkhi", // Google Docs offline
+    "jmjflgjpcpepeafmmgdpfkogkghcpiha", // Edge relevant text changes
+];
+
+fn every_site(v: &Value) -> bool {
+    v.as_array().is_some_and(|a| a.iter().any(|x| x.as_str().is_some_and(|s| EVERY_SITE.contains(&s))))
+}
+
+fn json(path: &Path) -> Read<Value> {
+    let text = fs::read_to_string(path).map_err(|e| format!("{:?}", e.kind()))?;
+    serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| "unreadable file".to_string())
+}
+
+/// Folders inside `path`. A missing folder is an empty list; a blocked one is an error.
+fn folders(path: &Path) -> Read<Vec<std::path::PathBuf>> {
+    match fs::read_dir(path) {
+        Ok(rd) => {
+            let mut out = Vec::new();
+            for e in rd {
+                let e = e.map_err(|e| format!("{:?}", e.kind()))?;
+                if e.path().is_dir() { out.push(e.path()); }
+            }
+            out.sort();
+            Ok(out)
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(vec![]),
+        Err(e) => Err(format!("{:?}", e.kind())),
+    }
+}
+
+fn chromium_name(folder: &Path, manifest: &Value, id: &str) -> String {
+    let raw = manifest["name"].as_str().unwrap_or(id);
+    let Some(key) = raw.strip_prefix("__MSG_").and_then(|s| s.strip_suffix("__")) else { return raw.to_string() };
+    let locale = manifest["default_locale"].as_str().unwrap_or("en");
+    for l in ["en", "en_US", locale] {
+        if let Ok(Value::Object(m)) = json(&folder.join("_locales").join(l).join("messages.json")) {
+            // Browsers ignore upper and lower case in these keys.
+            if let Some(s) = m.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).and_then(|(_, v)| v["message"].as_str()) {
+                return s.to_string();
+            }
+        }
+    }
+    id.to_string()
+}
+
+fn version_of(path: &Path) -> Vec<u32> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    name.split(['.', '_']).map(|p| p.parse().unwrap_or(0)).collect()
+}
+
+/// `user_data` is the browser's folder that holds "Default", "Profile 1" and so on.
+pub fn chromium(user_data: &Path, browser: &'static str) -> Read<Vec<Extension>> {
+    let mut found = BTreeMap::new();
+    for profile in folders(user_data)? {
+        for ext in folders(&profile.join("Extensions"))? {
+            let id = ext.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            if id.len() != 32 || BUILT_IN.contains(&id.as_str()) { continue; }
+            // Old versions can linger, so only the newest one counts.
+            let Some(newest) = folders(&ext)?.into_iter().max_by_key(|p| version_of(p)) else { continue };
+            let m = match json(&newest.join("manifest.json")) {
+                Ok(m) => m,
+                Err(e) if e == "NotFound" => continue,
+                Err(e) => return Err(e),
+            };
+            if m.get("theme").is_some() { continue; }
+            let scripts = m["content_scripts"].as_array().is_some_and(|a| a.iter().any(|s| every_site(&s["matches"])));
+            let sees_everything = scripts || every_site(&m["permissions"]) || every_site(&m["host_permissions"]);
+            let name = chromium_name(&newest, &m, &id);
+            found.insert(id.clone(), Extension { id, name, browser, sees_everything });
+        }
+    }
+    Ok(found.into_values().collect())
+}
+
+/// `profiles` is Firefox's folder that holds one folder per profile.
+pub fn firefox(profiles: &Path) -> Read<Vec<Extension>> {
+    let mut found = BTreeMap::new();
+    for profile in folders(profiles)? {
+        let list = match json(&profile.join("extensions.json")) {
+            Ok(v) => v,
+            Err(e) if e == "NotFound" => continue,
+            Err(e) => return Err(e),
+        };
+        for a in list["addons"].as_array().ok_or("unreadable file")? {
+            let mine = a["location"].as_str().is_some_and(|l| l.starts_with("app-profile"));
+            if a["type"] != "extension" || !mine || a["active"] != true { continue; }
+            let id = a["id"].as_str().unwrap_or_default().to_string();
+            let name = a["defaultLocale"]["name"].as_str().unwrap_or(&id).to_string();
+            let sees_everything = every_site(&a["userPermissions"]["origins"]);
+            found.insert(id.clone(), Extension { id, name, browser: "Firefox", sees_everything });
+        }
+    }
+    Ok(found.into_values().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put(root: &Path, file: &str, text: &str) {
+        let p = root.join(file);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, text).unwrap();
+    }
+    fn temp(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("tuneup-test-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        d
+    }
+
+    #[test]
+    fn chrome_newest_version_and_translated_name() {
+        let d = temp("chrome");
+        let id = "abcdefghijklmnopabcdefghijklmnop";
+        put(&d, &format!("Default/Extensions/{id}/9.0_0/manifest.json"), r#"{"name":"Old","permissions":["<all_urls>"]}"#);
+        put(&d, &format!("Default/Extensions/{id}/10.0_0/manifest.json"),
+            r#"{"name":"__MSG_AppName__","default_locale":"en","host_permissions":["https://example.com/*"]}"#);
+        put(&d, &format!("Default/Extensions/{id}/10.0_0/_locales/en/messages.json"), r#"{"appname":{"message":"Coupon Finder"}}"#);
+        let found = chromium(&d, "Chrome").unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "Coupon Finder");
+        assert!(!found[0].sees_everything);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn missing_browser_is_empty_but_damaged_file_is_an_error() {
+        let d = temp("broken");
+        assert_eq!(chromium(&d, "Chrome"), Ok(vec![]));
+        assert_eq!(firefox(&d), Ok(vec![]));
+        put(&d, "Default/Extensions/abcdefghijklmnopabcdefghijklmnop/1/manifest.json", "{oops");
+        assert!(chromium(&d, "Chrome").is_err());
+        put(&d, "abc.default/extensions.json", "{}");
+        assert!(firefox(&d).is_err());
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn firefox_skips_built_in_and_turned_off() {
+        let d = temp("firefox");
+        put(&d, "abc.default/extensions.json", r#"{"addons":[
+            {"id":"a@x","type":"extension","location":"app-profile","active":true,"defaultLocale":{"name":"A"},"userPermissions":{"origins":["<all_urls>"]}},
+            {"id":"b@x","type":"extension","location":"app-builtin","active":true},
+            {"id":"c@x","type":"extension","location":"app-profile","active":false}]}"#);
+        let found = firefox(&d).unwrap();
+        assert_eq!(found.len(), 1);
+        assert!(found[0].sees_everything);
+        fs::remove_dir_all(d).unwrap();
+    }
+}
