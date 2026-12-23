@@ -6,7 +6,7 @@ use crate::passwords_system as system;
 use crate::todo;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// What the screen after choosing a file shows.
 #[derive(Serialize)]
@@ -29,8 +29,16 @@ pub struct Deleted {
     pub sites: Vec<Site>,
 }
 
+/// The internet and the real Recycle Bin. The tests must never touch either.
+struct Outside { ask_leaks: fn(&str) -> Read<String>, bins: fn(&Path) -> Vec<Copy> }
+
+impl Default for Outside {
+    fn default() -> Outside { Outside { ask_leaks: system::ask_leaks, bins: system::bins } }
+}
+
 #[derive(Default)]
 pub struct Moving {
+    outside: Outside,
     picked: Option<PathBuf>,
     files: Vec<Copy>,
     others: Vec<Copy>,
@@ -48,7 +56,7 @@ impl Moving {
     /// Can be asked again, to repeat the leak check after the internet came back.
     pub fn read(&mut self) -> Read<Chosen> {
         let file = self.picked.clone().ok_or("Choose the file first.")?;
-        let report = passwords::read_file(&file, &system::ask_leaks)?;
+        let report = passwords::read_file(&file, &self.outside.ask_leaks)?;
         let cloud = passwords::cloud(&file, &system::onedrive());
         if let Some(c) = cloud { if !self.clouds.contains(&c) { self.clouds.push(c); } }
         for s in &report.sites { self.add(s); }
@@ -71,7 +79,7 @@ impl Moving {
     }
 
     pub fn delete(&mut self) -> Read<Deleted> {
-        let mut near: Vec<Copy> = self.files.iter().flat_map(|f| passwords::beside(&f.file).into_iter().chain(system::bins(&f.file))).collect();
+        let mut near: Vec<Copy> = self.files.iter().flat_map(|f| passwords::beside(&f.file).into_iter().chain((self.outside.bins)(&f.file))).collect();
         passwords::delete(&self.files)?;
         near.retain(|n| !self.files.contains(n) && !self.files.iter().any(|f| f.file == n.file));
         near.sort_by(|a, b| a.file.cmp(&b.file));
@@ -118,7 +126,7 @@ impl Moving {
 }
 
 /// A list from an earlier time stays as it is.
-fn new_page(desktop: &std::path::Path) -> Read<PathBuf> {
+fn new_page(desktop: &Path) -> Read<PathBuf> {
     (1..100).map(|n| desktop.join(if n == 1 { "Password to-do list.html".into() } else { format!("Password to-do list ({n}).html") }))
         .find(|p| p.try_exists().is_ok_and(|there| !there)).ok_or("Your desktop couldn't be reached.".into())
 }
@@ -136,7 +144,7 @@ mod tests {
             std::fs::write(&p, format!("name,url,username,password\n{rows}\n")).unwrap();
             p
         };
-        let mut m = Moving::default();
+        let mut m = Moving { outside: Outside { ask_leaks: |_| Err("offline".into()), bins: |_| vec![] }, ..Default::default() };
         assert!(!m.hold());
         m.choose(file("a.csv", "x,https://x.com,sam,sunshine1"));
         let c = m.read().unwrap();
