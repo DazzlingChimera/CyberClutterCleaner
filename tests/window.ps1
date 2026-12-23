@@ -2,6 +2,10 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 New-Item -ItemType Directory -Force results | Out-Null
+# Windows' file window doesn't always answer the screen reader's way of typing, so it gets plain window messages.
+Add-Type -Namespace Win -Name Message -MemberDefinition '
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, int message, IntPtr a, string text);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, int message, IntPtr a, IntPtr b);'
 $ui = [Windows.Automation.AutomationElement]
 $all = [Windows.Automation.TreeScope]::Descendants
 $app = Start-Process (Resolve-Path out/CyberClutterCleaner.exe) -PassThru
@@ -129,9 +133,10 @@ try {
     Picture '8-move'
     Press $choose
     $box = FindInDialog '1148' 'Edit'
-    $box.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($file)
+    Start-Sleep 2
+    [Win.Message]::SendMessage([IntPtr]$box.Current.NativeWindowHandle, 0x000C, [IntPtr]::Zero, $file) | Out-Null # WM_SETTEXT
     Picture '9-choose'
-    Press (FindInDialog '1' 'Button')
+    [Win.Message]::PostMessage([IntPtr](FindInDialog '1' 'Button').Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null # BM_CLICK
     Find 'Text' '7 logins found' 90 | Out-Null
     Start-Sleep 1
     Picture '10-found'
