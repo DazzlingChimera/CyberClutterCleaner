@@ -23,10 +23,13 @@ function Find($type, $name, $seconds = 40) {
     }
     throw "Never saw the $name"
 }
-function FindInDialog($id) {
+function FindInDialog($id, $class) {
     # Windows' own window for choosing a file is separate from ours, but belongs to the same program.
     $mine = New-Object Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $app.Id)
-    $what = New-Object Windows.Automation.PropertyCondition($ui::AutomationIdProperty, $id)
+    # The files in the list are numbered too, so the number alone isn't enough.
+    $what = New-Object Windows.Automation.AndCondition @(
+        (New-Object Windows.Automation.PropertyCondition($ui::AutomationIdProperty, $id)),
+        (New-Object Windows.Automation.PropertyCondition($ui::ClassNameProperty, $class)))
     for ($i = 0; $i -lt 60; $i++) {
         $app.Refresh()
         $windows = @($ui::RootElement.FindAll([Windows.Automation.TreeScope]::Children, $mine)) + @($ui::FromHandle($app.MainWindowHandle))
@@ -46,6 +49,11 @@ function FindInDialog($id) {
     throw "Never saw $id in the window for choosing a file"
 }
 function Press($button) {
+    $name = $button.Current.Name
+    "press $name" | Out-Host
+    # The screen can take a moment to catch up.
+    for ($i = 0; $i -lt 20 -and -not $button.Current.IsEnabled; $i++) { Start-Sleep -Milliseconds 250 }
+    if (-not $button.Current.IsEnabled) { throw "$name stayed greyed out" }
     $pattern = $null
     # Buttons that show and hide something are expanded instead of pressed.
     if ($button.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) { $pattern.Expand() }
@@ -120,14 +128,10 @@ try {
     Start-Sleep 1
     Picture '8-move'
     Press $choose
-    $box = FindInDialog '1148'
-    # On some computers this is a list with the text box inside it.
-    if ($box.Current.ControlType -ne [Windows.Automation.ControlType]::Edit) {
-        $box = $box.FindFirst($all, (New-Object Windows.Automation.PropertyCondition($ui::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)))
-    }
+    $box = FindInDialog '1148' 'Edit'
     $box.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($file)
     Picture '9-choose'
-    Press (FindInDialog '1')
+    Press (FindInDialog '1' 'Button')
     Find 'Text' '7 logins found' 90 | Out-Null
     Start-Sleep 1
     Picture '10-found'
