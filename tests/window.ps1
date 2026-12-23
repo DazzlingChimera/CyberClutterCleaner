@@ -52,6 +52,26 @@ try {
     $copied
     $lines = @($copied -split "`r?`n" | Where-Object { $_ })
     if ($lines.Count -ne 10) { throw "Expected 10 results, got $($lines.Count)" }
+
+    # The Firefox screen, all the way through and back.
+    $rules = 'HKLM\SOFTWARE\Policies'
+    function Rules { (& reg query $rules /s) -join "`n" }
+    $before = Rules
+    Press (Find 'Button' 'Set up Firefox')
+    Find 'Button' 'Back' | Out-Null
+    Start-Sleep 1
+    Picture '4-firefox'
+    $go = try { Find 'Button' 'Set up Firefox' 3 } catch { Find 'Button' 'Install and set up Firefox' 3 }
+    Press $go
+    $undo = Find 'Button' 'Undo the ticked ones' 600
+    Start-Sleep 1
+    Picture '5-firefox-done'
+    if ((Rules) -notmatch 'dns.quad9.net') { throw 'The window did not change the settings' }
+    Press $undo
+    Find 'Text' 'Undone' 60 | Out-Null
+    Picture '6-undone'
+    if ((Rules) -ne $before) { throw 'Undo did not restore the earlier rules' }
+    if (Test-Path 'HKLM:\SOFTWARE\CyberClutterCleaner') { throw 'The undo record was left behind' }
     Press (Find 'Button' 'Close')
     if (-not $app.WaitForExit(10000)) { throw 'Close did not close the program' }
     'The window works.'

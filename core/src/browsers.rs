@@ -86,25 +86,110 @@ pub fn chromium(user_data: &Path, browser: &'static str) -> Read<Vec<Extension>>
     Ok(found.into_values().collect())
 }
 
+/// A Firefox add-on, including ones that are turned off.
+#[derive(Clone, Debug)]
+pub struct Addon {
+    pub extension: Extension,
+    pub active: bool,
+    /// Firefox added it because of a rule, not because someone picked it.
+    pub from_policy: bool,
+}
+
+/// What people chose for themselves in Firefox.
+#[derive(Clone, Debug, Default)]
+pub struct Profiles {
+    pub addons: Vec<Addon>,
+    /// Settings changed from what Firefox came with, as written in its settings file.
+    pub own: BTreeMap<String, String>,
+}
+
+fn addons_in(profile: &Path) -> Read<Vec<Addon>> {
+    let list = match json(&profile.join("extensions.json")) {
+        Ok(v) => v,
+        Err(e) if e == "NotFound" => return Ok(vec![]),
+        Err(e) => return Err(e),
+    };
+    let mut found = vec![];
+    for a in list["addons"].as_array().ok_or("unreadable file")? {
+        let mine = a["location"].as_str().is_some_and(|l| l.starts_with("app-profile"));
+        if a["type"] != "extension" || !mine { continue; }
+        let id = a["id"].as_str().unwrap_or_default().to_string();
+        let name = a["defaultLocale"]["name"].as_str().unwrap_or(&id).to_string();
+        let sees_everything = every_site(&a["userPermissions"]["origins"]);
+        found.push(Addon {
+            extension: Extension { id, name, browser: "Firefox", sees_everything },
+            active: a["active"] == true,
+            from_policy: a["installTelemetryInfo"]["source"] == "enterprise-policy",
+        });
+    }
+    Ok(found)
+}
+
 /// `profiles` is Firefox's folder that holds one folder per profile.
 pub fn firefox(profiles: &Path) -> Read<Vec<Extension>> {
     let mut found = BTreeMap::new();
     for profile in folders(profiles)? {
-        let list = match json(&profile.join("extensions.json")) {
-            Ok(v) => v,
-            Err(e) if e == "NotFound" => continue,
-            Err(e) => return Err(e),
-        };
-        for a in list["addons"].as_array().ok_or("unreadable file")? {
-            let mine = a["location"].as_str().is_some_and(|l| l.starts_with("app-profile"));
-            if a["type"] != "extension" || !mine || a["active"] != true { continue; }
-            let id = a["id"].as_str().unwrap_or_default().to_string();
-            let name = a["defaultLocale"]["name"].as_str().unwrap_or(&id).to_string();
-            let sees_everything = every_site(&a["userPermissions"]["origins"]);
-            found.insert(id.clone(), Extension { id, name, browser: "Firefox", sees_everything });
+        for a in addons_in(&profile)? {
+            if a.active { found.insert(a.extension.id.clone(), a.extension); }
         }
     }
     Ok(found.into_values().collect())
+}
+
+/// Lines such as `user_pref("network.trr.mode", 5);`
+fn own_settings(profile: &Path) -> Read<BTreeMap<String, String>> {
+    let mut own = BTreeMap::new();
+    for file in ["prefs.js", "user.js"] {
+        let text = match fs::read(profile.join(file)) {
+            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            Err(e) => return Err(format!("{:?}", e.kind())),
+        };
+        for line in text.lines() {
+            let Some(rest) = line.trim().strip_prefix("user_pref(\"") else { continue };
+            if let Some((name, value)) = rest.split_once("\",") {
+                own.insert(name.to_string(), value.trim().trim_end_matches(");").to_string());
+            }
+        }
+    }
+    Ok(own)
+}
+
+/// The profiles Firefox opens by itself. Old ones can linger for years and say nothing about today.
+fn in_use(root: &Path) -> Read<Vec<std::path::PathBuf>> {
+    let all = folders(&root.join("Profiles"))?;
+    let text = fs::read_to_string(root.join("profiles.ini")).unwrap_or_default();
+    let mut install = false;
+    let mut used = vec![];
+    for line in text.lines() {
+        if line.starts_with('[') { install = line.starts_with("[Install"); }
+        if let (true, Some(path)) = (install, line.strip_prefix("Default=")) {
+            let folder = path.rsplit(['/', '\\']).next().unwrap_or(path);
+            used.extend(all.iter().filter(|p| p.file_name().is_some_and(|n| n == folder)).cloned());
+        }
+    }
+    Ok(if used.is_empty() { all } else { used })
+}
+
+/// `root` is Firefox's folder that holds `profiles.ini`. Missing means Firefox was never opened.
+pub fn firefox_choices(root: &Path) -> Read<Profiles> {
+    let mut out = Profiles::default();
+    for profile in folders(&root.join("Profiles"))? { out.addons.extend(addons_in(&profile)?); }
+    for profile in in_use(root)? { out.own.extend(own_settings(&profile)?); }
+    Ok(out)
+}
+
+/// Take away an add-on that a rule added. Firefox must be closed, and notices when it next opens.
+/// One that the person added themselves stays.
+pub fn remove_policy_addon(root: &Path, id: &str) -> Read<()> {
+    for profile in folders(&root.join("Profiles"))? {
+        if !addons_in(&profile)?.iter().any(|a| a.extension.id == id && a.from_policy) { continue; }
+        match fs::remove_file(profile.join("extensions").join(format!("{id}.xpi"))) {
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(format!("{:?}", e.kind())),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -159,6 +244,31 @@ mod tests {
         let found = firefox(&d).unwrap();
         assert_eq!(found.len(), 1);
         assert!(found[0].sees_everything);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn firefox_choices_come_from_the_profile_in_use() {
+        let d = temp("choices");
+        put(&d, "profiles.ini", "[Profile0]\nPath=Profiles/old.default\nDefault=1\n[Install308046B0AF4A39CB]\nDefault=Profiles/new.default\n");
+        put(&d, "Profiles/old.default/prefs.js", "user_pref(\"network.trr.mode\", 5);\n");
+        put(&d, "Profiles/new.default/prefs.js", "// Mozilla\nuser_pref(\"dom.security.https_only_mode\", true);\n");
+        let own = firefox_choices(&d).unwrap().own;
+        assert_eq!(own.into_iter().collect::<Vec<_>>(), [("dom.security.https_only_mode".to_string(), "true".to_string())]);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn only_addons_from_a_rule_are_removed() {
+        let d = temp("remove");
+        for (profile, source) in [("a", "enterprise-policy"), ("b", "amo")] {
+            put(&d, &format!("Profiles/{profile}/extensions.json"), &format!(
+                r#"{{"addons":[{{"id":"x@x","type":"extension","location":"app-profile","active":true,"installTelemetryInfo":{{"source":"{source}"}}}}]}}"#));
+            put(&d, &format!("Profiles/{profile}/extensions/x@x.xpi"), "zip");
+        }
+        remove_policy_addon(&d, "x@x").unwrap();
+        assert!(!d.join("Profiles/a/extensions/x@x.xpi").exists());
+        assert!(d.join("Profiles/b/extensions/x@x.xpi").exists());
         fs::remove_dir_all(d).unwrap();
     }
 }

@@ -225,17 +225,19 @@ const TRUSTED_BLOCKERS: [&str; 17] = [
     "{242af0bb-db11-4734-b7a0-61cb8a9b20fb}", // Malwarebytes, Firefox
 ];
 
-fn password_manager(f: &Facts) -> Finding {
-    let id = "password-manager";
-    let mut names: Vec<&str> = vec![];
-    if let Ok(list) = &f.extensions {
-        names.extend(PASSWORD_MANAGERS.iter().filter(|(i, _)| list.iter().any(|e| e.id == *i)).map(|(_, n)| *n));
-    }
-    if let Ok(list) = &f.programs {
-        names.extend(PASSWORD_PROGRAMS.iter().filter(|(n, _)| list.iter().any(|p| starts_with(p, n))).map(|(_, n)| *n));
-    }
+/// Password managers among these add-on IDs and installed programs.
+pub fn password_manager_names(ids: &[&str], programs: &[String]) -> Vec<&'static str> {
+    let mut names: Vec<&str> = PASSWORD_MANAGERS.iter().filter(|(i, _)| ids.contains(i)).map(|(_, n)| *n)
+        .chain(PASSWORD_PROGRAMS.iter().filter(|(n, _)| programs.iter().any(|p| starts_with(p, n))).map(|(_, n)| *n)).collect();
     names.sort();
     names.dedup();
+    names
+}
+
+fn password_manager(f: &Facts) -> Finding {
+    let id = "password-manager";
+    let ids: Vec<&str> = f.extensions.iter().flatten().map(|e| e.id.as_str()).collect();
+    let names = password_manager_names(&ids, f.programs.as_deref().unwrap_or_default());
     let why = "It remembers a different strong password for every site, so one leak can't open your other accounts.";
     if !names.is_empty() {
         return finding(id, Good, &format!("You have a password manager ({})", names.join(", ")), why, "");

@@ -1,3 +1,5 @@
 # Put Microsoft's runtime inside the program, so nothing else needs installing.
+# The second setting makes Windows load its own parts only from the Windows folder, so a planted
+# file next to the download can't get in when the program runs with administrator rights.
 [target.'cfg(all(windows, target_env = "msvc"))']
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "link-arg=/DEPENDENTLOADFLAG:0x800"]

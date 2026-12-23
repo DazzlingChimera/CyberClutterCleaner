@@ -2,14 +2,13 @@
 use crate::browsers;
 use crate::dates::{from_fix_date, from_ole, Day};
 use crate::facts::*;
+use crate::windows_common::*;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
 use windows::core::{s, w, BSTR, HSTRING};
-use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::NetworkManagement::WindowsFirewall::*;
 use windows::Win32::System::Com::*;
-use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::LibraryLoader::*;
 use windows::Win32::System::UpdateAgent::*;
 use windows::Win32::UI::Shell::PropertiesSystem::PSGetPropertyKeyFromName;
@@ -17,10 +16,6 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::Foundation::PROPERTYKEY;
 use winreg::enums::*;
 use winreg::RegKey;
-
-fn say<E: std::fmt::Display>(e: E) -> String { e.to_string().trim().to_string() }
-
-fn missing(e: &std::io::Error) -> bool { e.kind() == std::io::ErrorKind::NotFound }
 
 /// Run one check on its own thread, so a stuck or crashing check can't take the others down.
 fn start<T: Send + 'static>(check: fn() -> Read<T>) -> mpsc::Receiver<Read<T>> {
@@ -218,27 +213,6 @@ fn store_app(id: &str) -> Read<String> {
     k.get_value::<String, _>("AppUserModelID").map(|n| n.to_lowercase()).map_err(say)
 }
 
-const STORE_APPS: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
-
-/// Names of the keys under `path`. A missing key is an empty list; a blocked one is an error.
-fn subkeys(root: isize, path: &str, flags: u32) -> Read<Vec<(String, RegKey)>> {
-    let key = match RegKey::predef(root as _).open_subkey_with_flags(path, KEY_READ | flags) {
-        Ok(k) => k,
-        Err(e) if missing(&e) => return Ok(vec![]),
-        Err(e) => return Err(say(e)),
-    };
-    let mut out = vec![];
-    for name in key.enum_keys() {
-        let name = name.map_err(say)?;
-        match key.open_subkey_with_flags(&name, KEY_READ | flags) {
-            Ok(k) => out.push((name, k)),
-            Err(e) if missing(&e) => {} // removed while we were looking
-            Err(e) => return Err(say(e)),
-        }
-    }
-    Ok(out)
-}
-
 fn firefox_installed() -> Read<bool> {
     let mut found = false;
     for root in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
@@ -247,36 +221,6 @@ fn firefox_installed() -> Read<bool> {
     }
     found |= subkeys(HKEY_CURRENT_USER as isize, STORE_APPS, 0)?.iter().any(|(n, _)| n.starts_with("Mozilla.Firefox"));
     Ok(found)
-}
-
-fn programs() -> Read<Vec<String>> {
-    let mut out = vec![];
-    let path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
-    for (root, flags) in [(HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY), (HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY), (HKEY_CURRENT_USER, 0)] {
-        for (_, k) in subkeys(root as isize, path, flags)? {
-            if let Ok(name) = k.get_value::<String, _>("DisplayName") { out.push(name); }
-        }
-    }
-    out.extend(subkeys(HKEY_CURRENT_USER as isize, STORE_APPS, 0)?.into_iter().map(|(n, _)| n));
-    Ok(out)
-}
-
-fn running() -> Read<Vec<String>> {
-    unsafe {
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).map_err(say)?;
-        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
-        let mut out = vec![];
-        let first = Process32FirstW(snap, &mut e);
-        let mut more = first.is_ok();
-        while more {
-            let len = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
-            out.push(String::from_utf16_lossy(&e.szExeFile[..len]));
-            more = Process32NextW(snap, &mut e).is_ok();
-        }
-        let _ = CloseHandle(snap);
-        first.map_err(say)?;
-        Ok(out)
-    }
 }
 
 fn extensions() -> Read<Vec<Extension>> {
@@ -294,6 +238,14 @@ fn extensions() -> Read<Vec<Extension>> {
 /// Open one of our listed pages.
 pub fn open(page: crate::Page) -> Read<()> {
     use crate::Page::*;
+    use crate::setup_system::open_firefox;
+    match page {
+        Firefox => return open_firefox(None),
+        // The same page Firefox's own settings button opens.
+        FirefoxImport => return open_firefox(Some("about:preferences#general-migrate")),
+        BlockedTest => return open_firefox(Some("http://isitblocked.org/")),
+        _ => {}
+    }
     // Full paths, so a planted file with the same name next to our program can't run instead.
     let system = |file: &str| {
         std::env::var("SystemRoot").map(|r| format!(r"{r}\System32\{file}")).map_err(say)
@@ -311,6 +263,7 @@ pub fn open(page: crate::Page) -> Read<()> {
         WindowsDownload => ("https://www.microsoft.com/software-download/windows11".to_string(), ""),
         FirefoxDownload => ("https://www.mozilla.org/firefox/new/".to_string(), ""),
         Bitwarden => ("https://bitwarden.com/".to_string(), ""),
+        Firefox | FirefoxImport | BlockedTest => return Err("not a Windows page".into()),
     };
     let r = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(what), &HSTRING::from(with), None, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL) };
     if r.0 as isize > 32 { Ok(()) } else { Err("Windows couldn't open that page.".into()) }

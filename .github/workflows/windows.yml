@@ -50,6 +50,12 @@ jobs:
         if: always()
         shell: powershell
         run: ./tests/window.ps1
+      - name: Set up Firefox for real, then undo it
+        if: always()
+        shell: powershell
+        run: |
+          python -m pip install --quiet selenium
+          python tests/firefox.py
       - name: Open each settings page
         if: always()
         shell: powershell
