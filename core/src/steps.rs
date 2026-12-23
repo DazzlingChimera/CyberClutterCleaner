@@ -10,6 +10,8 @@ pub enum Page {
     Updates, Security, Privacy, Bitlocker, Prompts, Programs, Browsers,
     RecoveryKeys, WindowsDownload, FirefoxDownload, Bitwarden,
     Firefox, FirefoxImport, BlockedTest,
+    BitwardenSignup, BitwardenTwoStep, BitwardenImport, BitwardenDownload,
+    ChromePasswords, EdgePasswords, FirefoxPasswords, OnedriveSite,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

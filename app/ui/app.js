@@ -26,6 +26,14 @@ const PAGE_BUTTONS = {
   firefox: "Open Firefox",
   firefoximport: "Open Firefox's import",
   blockedtest: "Try a blocked address",
+  bitwardensignup: "Open Bitwarden's sign-up page",
+  bitwardentwostep: "Open two-step login",
+  bitwardenimport: "Open Bitwarden's import page",
+  bitwardendownload: "Open Bitwarden's download page",
+  chromepasswords: "Open Chrome's password settings",
+  edgepasswords: "Open Edge's passwords",
+  firefoxpasswords: "Open Firefox's passwords",
+  onedrivesite: "Open OneDrive online",
 };
 const SYMBOL = { attention: "!", unknown: "?", good: "✓" };
 
@@ -164,6 +172,7 @@ async function check() {
     show(await call("quick_check"));
     buttons("check", "copy", "close");
     offerFirefox(true);
+    $("passwords").hidden = false;
   } catch (e) {
     $("headline").textContent = "The check couldn't finish";
     $("summary").textContent = "Nothing has been changed. Close other programs, then check again.";
@@ -183,7 +192,7 @@ function asText() {
 }
 
 $("check").onclick = check;
-$("close").onclick = () => call("close");
+$("close").onclick = async () => { if (await call("close")) fileStillHere(); };
 $("copy").onclick = () => navigator.clipboard.writeText(asText()).then(
   () => say("Copied. You can paste it into a message."), () => say("Copying didn't work. Try again."));
 

@@ -1,6 +1,7 @@
 "use strict";
 // The Firefox screen: choose what to add, see what's on, and undo it.
-const BUTTONS = ["check", "firefox", "apply", "copy", "back", "close"];
+const BUTTONS = ["check", "firefox", "passwords", "apply", "next", "copy", "back", "close"];
+let goBack = home;
 
 function buttons(...shown) {
   for (const id of BUTTONS) $(id).hidden = !shown.includes(id);
@@ -13,6 +14,7 @@ async function offerFirefox(checked) {
   if (!checked && !ours) return;
   $("firefox").textContent = ours ? "Firefox setup and undo" : "Set up Firefox";
   $("firefox").hidden = false;
+  if (ours) $("passwords").hidden = false;
   $("firefox").className = checked && !ours ? "primary" : "quiet";
   $("check").className = checked && !ours ? "quiet" : "primary";
 }
@@ -83,7 +85,7 @@ function drawFirefox(setup, headline, summary, showNext) {
   $("apply").textContent = setup.firefox === "missing" ? "Install and set up Firefox" : ours.length ? "Add the ticked ones" : "Set up Firefox";
   $("results").replaceChildren(...parts);
   $("results").scrollTop = 0;
-  buttons(...(ready.length ? ["apply"] : []), "back", "close");
+  buttons(...(ready.length ? ["apply"] : []), ...(showNext ? ["passwords"] : []), "back", "close");
   const count = () => { $("apply").disabled = !ticked("ready").length; };
   $("results").onchange = count;
   count();
@@ -91,6 +93,7 @@ function drawFirefox(setup, headline, summary, showNext) {
 }
 
 async function openFirefox(headline, summary, showNext) {
+  goBack = home;
   $("counts").hidden = true;
   try {
     drawFirefox(await call("firefox_setup"), headline, summary, showNext);
@@ -120,14 +123,15 @@ async function change(on, items) {
 
 $("firefox").onclick = () => { say(""); openFirefox(); };
 $("apply").onclick = () => change(true, ticked("ready"));
-$("back").onclick = () => {
+$("back").onclick = () => goBack();
+function home() {
   say("");
   $("results").onchange = null;
   $("firefox").hidden = false;
-  if (last.length) { buttons("check", "firefox", "copy", "close"); show(last); }
+  if (last.length) { buttons("check", "firefox", "passwords", "copy", "close"); show(last); }
   else { buttons("check", "firefox", "close"); start(); }
   offerFirefox(last.length > 0);
   $("headline").focus();
-};
+}
 start();
 offerFirefox(false);

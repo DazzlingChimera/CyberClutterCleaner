@@ -56,6 +56,10 @@ jobs:
         run: |
           python -m pip install --quiet selenium
           python tests/firefox.py
+      - name: Move made-up passwords, then look for any left behind
+        if: always()
+        shell: powershell
+        run: python tests/passwords.py
       - name: Open each settings page
         if: always()
         shell: powershell

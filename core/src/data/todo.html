@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Password to-do list</title>
+<style>
+* { box-sizing: border-box; }
+body { max-width: 760px; margin: 0 auto; padding: 40px 24px 72px; color: #14272e; background: #fff; font: 18px/1.5 "Segoe UI", sans-serif; }
+h1 { margin: 0 0 12px; font-size: 34px; line-height: 1.2; }
+h2 { margin: 40px 0 8px; font-size: 24px; }
+p, ol.how { margin: 0 0 12px; max-width: 62ch; }
+#left { font-weight: 700; }
+ul { list-style: none; margin: 0; padding: 0; }
+.todo > li { display: grid; grid-template-columns: 1fr auto; gap: 4px 24px; align-items: start; padding: 14px 0; border-bottom: 1px solid #cddbe0; }
+.todo.wide > li { grid-template-columns: 1fr; }
+.todo.wide li > div { padding-left: 42px; }
+label { display: grid; grid-template-columns: 26px 1fr; gap: 16px; font-weight: 700; font-size: 20px; cursor: pointer; overflow-wrap: anywhere; }
+input { width: 26px; height: 26px; margin: 2px 0 0; accent-color: #1c7d5b; cursor: pointer; }
+li > div { max-width: 30ch; }
+.wide li > div { max-width: 62ch; }
+small { display: block; color: #47606a; font-size: 16px; font-weight: 400; }
+label small { display: inline; }
+a { color: #0b5c7a; font-weight: 700; }
+input:checked + span { text-decoration: line-through; color: #47606a; }
+:focus-visible { outline: 3px solid #2f8fd6; outline-offset: 3px; }
+button { min-height: 46px; padding: 8px 20px; border: 2px solid #123c4a; border-radius: 6px; background: none; color: #123c4a; font: inherit; font-weight: 700; cursor: pointer; }
+@media (max-width: 560px) { .todo > li { grid-template-columns: 1fr; } li > div { padding-left: 42px; } }
+@media print { button { display: none; } body { padding: 0; } li { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<h1>Password to-do list</h1>
+<p>Do a few at a time, starting from the top. A steady handful each week is fine. This page has no passwords in it.</p>
+<p id="left" role="status"></p>
+<button type="button" id="print">Print this list</button>
+
+<h2>Do this first</h2>
+<ul class="todo wide">
+<li><label><input type="checkbox" id="email"><span>Turn on two-step login for your email</span></label>
+<div>Your email can reset the passwords of most other accounts, so protect it before you change anything else.
+<br><a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noreferrer noopener">Gmail</a> &nbsp; <a href="https://account.microsoft.com/security" target="_blank" rel="noreferrer noopener">Outlook or Hotmail</a>
+<small>For another email service, sign in there and look for Security.</small></div></li>
+</ul>
+
+<h2>Give these a new password</h2>
+<ol class="how">
+<li>Follow the link and sign in with your old password.</li>
+<li>When it asks for a new one, click the Bitwarden button in Firefox, choose Generator, and copy the password it makes.</li>
+<li>Paste it in and save. Say yes when Bitwarden offers to update the login.</li>
+<li>Sign out and back in to check that it works, then tick it off here.</li>
+</ol>
+<p>If you change your email password, write the new one on paper too, beside your Bitwarden password.</p>
+<ul class="todo">
+{{SITES}}</ul>
+
+<h2>Do this last</h2>
+<p>Wait until you've used Bitwarden for a couple of weeks and everything above is ticked.</p>
+<ul class="todo wide">
+<li><label><input type="checkbox" id="stop"><span>Stop your old browser from saving passwords</span></label>
+<div>In Chrome, click the three dots, then Passwords and autofill, Google Password Manager, and Settings. Turn off "Offer to save passwords". Edge has the same choice under Passwords in its menu.</div></li>
+<li><label><input type="checkbox" id="remove"><span>Delete the passwords saved in your old browser</span></label>
+<div>First check that Bitwarden works on your phone. If your phone uses the same Google or Microsoft account, this deletes them there too. It also deletes any passkeys saved there, which Bitwarden didn't get, so set up new ones in Bitwarden first. In Chrome, it's on the same Settings page, called "Delete all Google Password Manager data".</div></li>
+</ul>
+
+<h2>Good to know</h2>
+<p>When a new shop or newsletter wants your email address, you can give it a stand-in that forwards to you. <a href="https://relay.firefox.com/" target="_blank" rel="noreferrer noopener">Firefox Relay</a> has a few for free.</p>
+<script>
+"use strict";
+const boxes = [...document.querySelectorAll("input")];
+const key = (b) => "cyber-clutter-cleaner {{LIST}} " + b.id;
+let keeps = true;
+function count() {
+  const left = boxes.filter((b) => !b.checked).length;
+  document.getElementById("left").textContent = (left ? left + " left to do." : "All done. Well done!")
+    + (keeps ? "" : " This browser can't remember your ticks, so print the list instead.");
+}
+for (const b of boxes) {
+  try { b.checked = localStorage.getItem(key(b)) === "1"; } catch (e) { keeps = false; }
+  b.onchange = () => {
+    try { localStorage.setItem(key(b), b.checked ? "1" : "0"); } catch (e) { keeps = false; }
+    count();
+  };
+}
+document.getElementById("print").onclick = () => print();
+count();
+</script>
+</body>
+</html>
