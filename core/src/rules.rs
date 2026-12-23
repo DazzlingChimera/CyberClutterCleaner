@@ -362,6 +362,12 @@ mod tests {
     }
 
     #[test]
+    fn only_listed_pages_can_be_opened() {
+        assert!(serde_json::from_str::<Page>("\"updates\"").is_ok());
+        assert!(serde_json::from_str::<Page>("\"calc.exe\"").is_err());
+    }
+
+    #[test]
     fn windows_versions() {
         let v = |build, edition: &str| status(&Facts { os: Ok(Os { build, edition: edition.into() }), ..healthy() }, "windows-version");
         assert_eq!(v(26100, "Core"), Attention);

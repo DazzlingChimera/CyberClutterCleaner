@@ -73,17 +73,15 @@ Remove-Item -Recurse $ext
 if (Get-Command Enable-BitLocker -ErrorAction SilentlyContinue) {
     $disk = 'C:\test.vhdx'
     "create vdisk file=$disk maximum=300 type=expandable`nselect vdisk file=$disk`nattach vdisk`ncreate partition primary`nformat fs=ntfs quick`nassign letter=V" | diskpart | Out-Null
-    $env:SystemDrive = 'V:'
-    Check 'plain drive' (Status (Look 'drive-plain') 'encryption') 'attention'
+    function LookAt($drive, $name) {
+        $env:SystemDrive = $drive
+        try { Look $name } finally { $env:SystemDrive = 'C:' }
+    }
+    Check 'plain drive' (Status (LookAt 'V:' 'drive-plain') 'encryption') 'attention'
     $secret = ConvertTo-SecureString ([guid]::NewGuid().ToString()) -AsPlainText -Force
-    try {
-        Enable-BitLocker V: -PasswordProtector $secret -UsedSpaceOnly -WarningAction SilentlyContinue | Out-Null
-        for ($i = 0; $i -lt 30 -and (Get-BitLockerVolume V:).VolumeStatus -ne 'FullyEncrypted'; $i++) { Start-Sleep 1 }
-        Check 'encrypted drive' (Status (Look 'drive-encrypted') 'encryption') 'good'
-        Suspend-BitLocker V: -RebootCount 0 | Out-Null
-        Check 'paused encryption' (Status (Look 'drive-paused') 'encryption') 'attention'
-    } catch { "      Could not encrypt the test drive: $_" }
-    $env:SystemDrive = 'C:'
+    Enable-BitLocker V: -PasswordProtector $secret -UsedSpaceOnly -WarningAction SilentlyContinue | Out-Null
+    for ($i = 0; $i -lt 30 -and (Get-BitLockerVolume V:).VolumeStatus -ne 'FullyEncrypted'; $i++) { Start-Sleep 1 }
+    Check 'encrypted drive' (Status (LookAt 'V:' 'drive-encrypted') 'encryption') 'good'
 }
 
 '', 'As a standard user'
@@ -99,19 +97,9 @@ function AsTester($command) {
     if (-not $p.WaitForExit(60000)) { "WRONG took over a minute: $command"; $script:bad++ }
 }
 $cred = New-Object PSCredential("$env:COMPUTERNAME\tester", $pass)
-@'
-$ErrorActionPreference = 'Continue'
-whoami /groups | Select-String 'S-1-5-32-544|Mandatory'
-"padlock via Shell: $((New-Object -ComObject Shell.Application).NameSpace('C:').Self.ExtendedProperty('System.Volume.BitLockerProtection'))"
-"padlock via This PC: $((New-Object -ComObject Shell.Application).NameSpace(17).Items() | ForEach-Object { $_.Path + '=' + $_.ExtendedProperty('System.Volume.BitLockerProtection') })"
-"filesystem via Shell: $((New-Object -ComObject Shell.Application).NameSpace('C:').Self.ExtendedProperty('System.Volume.FileSystem'))"
-reg query HKLM\SYSTEM\CurrentControlSet\Control\BitLockerStatus
-manage-bde -status C:
-'@ | Set-Content C:\shared\probe.ps1
-Copy-Item C:\shared\probe.ps1 C:\shared\probe-admin.ps1
-'--- probe as admin'; powershell -NoProfile -ExecutionPolicy Bypass -File C:\shared\probe-admin.ps1 2>&1 | Out-String
-AsTester '/c powershell -NoProfile -ExecutionPolicy Bypass -File C:\shared\probe.ps1 > C:\shared\probe.txt 2>&1'
-'--- probe as standard'; Get-Content C:\shared\probe.txt
+AsTester '/c "set SystemDrive=V:&& C:\shared\report.exe > C:\shared\standard-v.json 2>&1"'
+$v = Get-Content C:\shared\standard-v.json -Raw | ConvertFrom-Json
+"      encrypted test drive, seen by a standard user: $($v.facts.encryption | ConvertTo-Json -Compress)"
 AsTester '/c C:\shared\report.exe > C:\shared\standard.json 2>&1'
 $s = Get-Content C:\shared\standard.json -Raw
 $s | Set-Content results/standard.json

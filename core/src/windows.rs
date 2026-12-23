@@ -150,6 +150,20 @@ fn firewall() -> Read<Health> {
 
 /// The value File Explorer uses for its padlock icon. The official BitLocker calls need admin rights.
 fn encryption() -> Read<Encryption> {
+    padlock().or_else(|why| {
+        // Windows hides the padlock from some standard accounts. This says how the computer started.
+        let k = RegKey::predef(HKEY_LOCAL_MACHINE)
+            .open_subkey_with_flags(r"SYSTEM\CurrentControlSet\Control\BitLockerStatus", KEY_READ).map_err(|_| why.clone())?;
+        match k.get_value::<u32, _>("BootStatus") {
+            Ok(0) => Ok(Encryption::Off),
+            // It could have been paused or turned off since, so don't promise.
+            Ok(_) => Err("It was on when the computer started, but Windows won't say more to this account".into()),
+            Err(_) => Err(why),
+        }
+    })
+}
+
+fn padlock() -> Read<Encryption> {
     let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()) + "\\";
     unsafe {
         let mut key = PROPERTYKEY::default();

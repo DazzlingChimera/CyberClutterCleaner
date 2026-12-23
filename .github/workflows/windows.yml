@@ -16,6 +16,7 @@ jobs:
             ~/.cargo/registry
             target
           key: windows-${{ hashFiles('Cargo.lock') }}
+          restore-keys: windows-
       - run: cargo test --locked -p tuneup-core
       - run: cargo build --locked --release
       - run: |
@@ -25,6 +26,8 @@ jobs:
           dir out
       - uses: actions/upload-artifact@v4
         with: { name: programs, path: out }
+      - uses: actions/upload-artifact@v4
+        with: { name: CyberClutterCleaner, path: out/CyberClutterCleaner.exe }
 
   # The built program, run on real Windows and compared with Windows' own admin tools.
   compare:
@@ -46,21 +49,7 @@ jobs:
       - name: Click through the window
         if: always()
         shell: powershell
-        run: |
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
-          Start-Process out/CyberClutterCleaner.exe
-          node tests/window.mjs
-          $code = $LASTEXITCODE
-          Get-Process | Where-Object Name -match 'Cyber|msedgewebview2' | Format-Table Name, Id, MainWindowTitle
-          Get-CimInstance Win32_Process -Filter "name='msedgewebview2.exe'" | Select-Object -First 1 -ExpandProperty CommandLine
-          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2 } -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [Windows.Forms.SystemInformation]::VirtualScreen
-          $img = New-Object Drawing.Bitmap $b.Width, $b.Height
-          [Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
-          New-Item -ItemType Directory -Force results | Out-Null
-          $img.Save("$pwd/results/desktop.png")
-          exit $code
+        run: ./tests/window.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "results-${{ matrix.os }}", path: results }
