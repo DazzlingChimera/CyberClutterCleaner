@@ -23,7 +23,12 @@ function Find($type, $name, $seconds = 40) {
     }
     throw "Never saw the $name"
 }
-function Press($button) { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+function Press($button) {
+    $pattern = $null
+    # Buttons that show and hide something are expanded instead of pressed.
+    if ($button.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) { $pattern.Expand() }
+    else { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+}
 function Picture($name) {
     $b = [Windows.Forms.SystemInformation]::VirtualScreen
     $img = New-Object Drawing.Bitmap $b.Width, $b.Height
