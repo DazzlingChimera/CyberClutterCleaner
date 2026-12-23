@@ -58,16 +58,20 @@ fn windows_version(f: &Facts, today: Day) -> Finding {
     if os.edition.starts_with("Server") || os.edition.contains("EnterpriseS") {
         return unknown(id, "how long this version of Windows is supported", page, &os.edition);
     }
-    let old = |title: &str| finding(id, Attention, title,
-        "Microsoft has stopped fixing security holes in this version.",
-        "New holes stay open, and attackers look for computers like this.", page);
+    let name = match os.build {
+        22000 => " 11 21H2", 22621 => " 11 22H2", 22631 => " 11 23H2", 26100 => " 11 24H2",
+        26200 => " 11 25H2", 26300 => " 11 26H2", 28000 => " 11 26H1", _ => "",
+    };
+    let old = || finding(id, Attention, &format!("Your version of Windows{name} no longer gets security updates"),
+        "Microsoft has stopped fixing security holes in it.",
+        "New holes stay open, and attackers look for computers like this. Windows Update offers the newer version.", page);
     if os.build < 22000 {
-        if os.build < WINDOWS_10_LAST || today > WINDOWS_10_END { return old("Windows is too old to be safe"); }
+        if os.build < WINDOWS_10_LAST || today > WINDOWS_10_END { return old(); }
         return finding(id, Attention, "You have Windows 10, which needs signing up for security updates",
             "Microsoft only sends security updates to Windows 10 computers that are enrolled, and only until October 12, 2027.",
             "If it isn't enrolled, new security holes stay open.", page);
     }
-    if os.build < WINDOWS_11[0].0 { return old("Windows needs a newer version"); }
+    if os.build < WINDOWS_11[0].0 { return old(); }
     let Some(&(_, home, work)) = WINDOWS_11.iter().find(|r| r.0 == os.build) else {
         return unknown(id, "whether this version of Windows is supported", page, &format!("build {}", os.build));
     };
@@ -76,7 +80,7 @@ fn windows_version(f: &Facts, today: Day) -> Finding {
     if !consumer && !business {
         return unknown(id, "how long this version of Windows is supported", page, &os.edition);
     }
-    if today > if consumer { home } else { work } { return old("Windows needs a newer version"); }
+    if today > if consumer { home } else { work } { return old(); }
     finding(id, Good, "Your version of Windows still gets security updates", "Microsoft is still fixing it.", "", page)
 }
 
@@ -202,10 +206,26 @@ const PASSWORD_PROGRAMS: [(&str, &str); 12] = [
     ("Enpass", "Enpass"),
 ];
 
-/// Blockers that need to see every page to do their job.
-const KNOWN_BLOCKERS: [&str; 4] = [
-    "cjpalhdlnbpafiamejdnhcphjbkeiagm", "ddkjiahejlhfcafbddmgiahcphecmpfh",
-    "uBlock0@raymondhill.net", "jid1-MnnxcxisBPnSXQ@jetpack",
+/// Well-known blockers and privacy add-ons, which need to see every page to do their job.
+/// Matched by ID, never by name, because anyone can name an add-on "uBlock Origin".
+const TRUSTED_BLOCKERS: [&str; 17] = [
+    "cjpalhdlnbpafiamejdnhcphjbkeiagm", // uBlock Origin, Chrome
+    "odfafepnkmbhccpbejgmiehpchacaeak", // uBlock Origin, Edge
+    "uBlock0@raymondhill.net",
+    "ddkjiahejlhfcafbddmgiahcphecmpfh", // uBlock Origin Lite, Chrome
+    "uBOLiteRedux@raymondhill.net",
+    "pkehgijcmpdhfbdbbnkijodmdjhbjlgp", // Privacy Badger, Chrome
+    "mkejgcgkdlddbggjhhflekkondicpnop", // Privacy Badger, Edge
+    "jid1-MnnxcxisBPnSXQ@jetpack",      // Privacy Badger, Firefox
+    "bkdgflcldnnnapblkhphbgpggdiikppg", // DuckDuckGo, Chrome
+    "caoacbimdbbljakfhgikoodekdnlcgpk", // DuckDuckGo, Edge
+    "jid1-ZAdIEUB7XOzOJw@jetpack",      // DuckDuckGo, Firefox
+    "@contain-facebook",                // Facebook Container, by Mozilla
+    "@testpilot-containers",            // Multi-Account Containers, by Mozilla
+    "CanvasBlocker@kkapsner.de",
+    "firefox@ghostery.com",
+    "adguardadblocker@adguard.com",
+    "{242af0bb-db11-4734-b7a0-61cb8a9b20fb}", // Malwarebytes, Firefox
 ];
 
 fn password_manager(f: &Facts) -> Finding {
@@ -234,12 +254,16 @@ fn extensions(f: &Facts) -> Finding {
     let id = "extensions";
     let why = "Browser add-ons that can see every page can also see what you type, including at your bank.";
     let list = match &f.extensions { Ok(l) => l, Err(e) => return unknown(id, "your browser add-ons", None, e) };
-    let mut items: Vec<String> = list.iter()
-        .filter(|e| e.sees_everything && !KNOWN_BLOCKERS.contains(&e.id.as_str())
-            && !PASSWORD_MANAGERS.iter().any(|(i, _)| *i == e.id))
-        .map(|e| format!("{} (in {})", e.name, e.browser)).collect();
-    items.sort();
-    items.dedup();
+    // The same add-on in two browsers is one thing to think about.
+    let mut by_name: std::collections::BTreeMap<&str, Vec<&str>> = Default::default();
+    for e in list {
+        let known = TRUSTED_BLOCKERS.contains(&e.id.as_str()) || PASSWORD_MANAGERS.iter().any(|(i, _)| *i == e.id);
+        if e.sees_everything && !known {
+            let browsers = by_name.entry(&e.name).or_default();
+            if !browsers.contains(&e.browser) { browsers.push(e.browser); }
+        }
+    }
+    let items: Vec<String> = by_name.iter().map(|(name, b)| format!("{name} (in {})", b.join(" and "))).collect();
     match items.len() {
         0 => finding(id, Good, "No unfamiliar add-ons in Chrome, Edge, Brave or Firefox", why, "", None),
         n => Finding { items, ..finding(id, Attention,
@@ -298,8 +322,9 @@ pub fn evaluate(f: &Facts, today: Day) -> Vec<Finding> {
         remote_control(f),
         health("antivirus", &f.antivirus, "virus protection", "off or out of date", "It stops most harmful downloads before they run.",
             "A bad download could run without anything stopping it."),
-        windows_version(f, today),
+        // A waiting restart may be the new version, so it comes first.
         updates(f, today),
+        windows_version(f, today),
         password_manager(f),
         browser(f),
         extensions(f),
@@ -408,6 +433,21 @@ mod tests {
         let f = Facts { extensions: Ok(vec![e]), ..f };
         assert_eq!(status(&f, "password-manager"), Good);
         assert_eq!(status(&f, "extensions"), Good);
+    }
+
+    #[test]
+    fn trusted_blockers_are_not_listed_but_lookalikes_are() {
+        let e = |id: &str, name: &str, browser| Extension { id: id.into(), name: name.into(), browser, sees_everything: true };
+        let f = Facts { extensions: Ok(vec![
+            e("odfafepnkmbhccpbejgmiehpchacaeak", "uBlock Origin", "Edge"),
+            e("@contain-facebook", "Facebook Container", "Firefox"),
+            e("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "uBlock Origin", "Chrome"),
+            e("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "Dark Mode", "Chrome"),
+            e("cccccccccccccccccccccccccccccccc", "Dark Mode", "Edge"),
+        ]), ..healthy() };
+        let x = get(&f, "extensions");
+        assert_eq!(x.items, ["Dark Mode (in Chrome and Edge)", "uBlock Origin (in Chrome)"]);
+        assert!(x.title.starts_with("2 "));
     }
 
     #[test]
