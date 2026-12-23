@@ -24,6 +24,7 @@ The only files it leaves are the window's own temporary files, in `%TEMP%\CyberC
 
 - `core/src/windows.rs`: reads facts from Windows. A Mac version would add one more file like it.
 - `core/src/rules.rs`: decides what the facts mean, and the wording.
+- `core/src/steps.rs`: the instructions behind each "Show me how" button, and the only pages the app may open.
 - `app/`: the window. Its screens are plain web pages in `app/ui`.
 - `tests/`: runs the built program on GitHub's Windows machines and compares it with Windows' own tools.
 

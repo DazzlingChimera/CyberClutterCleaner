@@ -5,7 +5,7 @@ use crate::facts::*;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
-use windows::core::{s, w, BSTR};
+use windows::core::{s, w, BSTR, HSTRING};
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::NetworkManagement::WindowsFirewall::*;
 use windows::Win32::System::Com::*;
@@ -172,7 +172,7 @@ fn padlock() -> Read<Encryption> {
     unsafe {
         let mut key = PROPERTYKEY::default();
         PSGetPropertyKeyFromName(w!("System.Volume.BitLockerProtection"), &mut key).map_err(say)?;
-        let item: IShellItem2 = SHCreateItemFromParsingName(&windows::core::HSTRING::from(drive), None).map_err(say)?;
+        let item: IShellItem2 = SHCreateItemFromParsingName(&HSTRING::from(drive), None).map_err(say)?;
         match item.GetInt32(&key).map_err(say)? {
             0 => Ok(Encryption::NotAvailable),
             1 => Ok(Encryption::On),
@@ -291,16 +291,27 @@ fn extensions() -> Read<Vec<Extension>> {
     Ok(all)
 }
 
-/// Open one of our listed settings pages.
+/// Open one of our listed pages.
 pub fn open(page: crate::Page) -> Read<()> {
     use crate::Page::*;
-    let uri = match page {
-        Updates => w!("ms-settings:windowsupdate"),
-        Security => w!("windowsdefender:"),
-        Encryption => w!("ms-settings:deviceencryption"),
-        Programs => w!("ms-settings:appsfeatures"),
-        Browsers => w!("ms-settings:defaultapps"),
+    // Full paths, so a planted file with the same name next to our program can't run instead.
+    let system = |file: &str| {
+        std::env::var("SystemRoot").map(|r| format!(r"{r}\System32\{file}")).map_err(say)
     };
-    let r = unsafe { ShellExecuteW(None, w!("open"), uri, None, None, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL) };
+    let (what, with) = match page {
+        Updates => ("ms-settings:windowsupdate".to_string(), ""),
+        Security => ("windowsdefender:".to_string(), ""),
+        // Not ms-settings:deviceencryption: when a computer lacks that page, Settings just stays where it was.
+        Privacy => ("ms-settings:privacy".to_string(), ""),
+        Bitlocker => (system("control.exe")?, "/name Microsoft.BitLockerDriveEncryption"),
+        Prompts => (system("UserAccountControlSettings.exe")?, ""),
+        Programs => ("ms-settings:appsfeatures".to_string(), ""),
+        Browsers => ("ms-settings:defaultapps".to_string(), ""),
+        RecoveryKeys => ("https://account.microsoft.com/devices/recoverykey".to_string(), ""),
+        WindowsDownload => ("https://www.microsoft.com/software-download/windows11".to_string(), ""),
+        FirefoxDownload => ("https://www.mozilla.org/firefox/new/".to_string(), ""),
+        Bitwarden => ("https://bitwarden.com/".to_string(), ""),
+    };
+    let r = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(what), &HSTRING::from(with), None, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL) };
     if r.0 as isize > 32 { Ok(()) } else { Err("Windows couldn't open that page.".into()) }
 }

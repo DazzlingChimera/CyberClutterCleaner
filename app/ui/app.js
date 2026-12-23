@@ -14,9 +14,15 @@ const LOOKING_AT = [
 const PAGE_BUTTONS = {
   updates: "Open Windows Update",
   security: "Open Windows Security",
-  encryption: "Open encryption settings",
+  privacy: "Open Privacy & security",
+  bitlocker: "Open BitLocker",
+  prompts: "Open message settings",
   programs: "Open installed apps",
-  browsers: "Open default apps",
+  browsers: "Open Default apps",
+  recoverykeys: "Open recovery keys",
+  windowsdownload: "Open Microsoft's download page",
+  firefoxdownload: "Open Firefox's site",
+  bitwarden: "Open Bitwarden's site",
 };
 const SYMBOL = { attention: "!", unknown: "?", good: "✓" };
 
@@ -34,6 +40,41 @@ function mark(status) {
 }
 const things = (n) => (n === 1 ? "1 thing" : n + " things");
 
+// The steps stay on screen after a button opens Settings, so people can follow along.
+function howTo(f) {
+  const steps = el("div", "steps");
+  steps.id = "steps-" + f.id;
+  steps.hidden = true;
+  const list = el(f.steps.length > 1 ? "ol" : "ul");
+  for (const s of f.steps) {
+    const li = el("li", "", s.text);
+    if (s.page) {
+      const b = el("button", "open", PAGE_BUTTONS[s.page]);
+      b.type = "button";
+      const after = el("p", "reason");
+      after.setAttribute("role", "status");
+      b.onclick = () => call("open_page", { page: s.page }).then(
+        () => { after.textContent = "Opened in another window. Come back here for the next step."; },
+        (e) => { after.textContent = String(e); });
+      li.append(b, after);
+    }
+    list.append(li);
+  }
+  steps.append(list);
+  const toggle = el("button", "how", "Show me how");
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.setAttribute("aria-controls", steps.id);
+  toggle.setAttribute("aria-label", "Show me how: " + f.title);
+  toggle.onclick = () => {
+    steps.hidden = !steps.hidden;
+    toggle.textContent = steps.hidden ? "Show me how" : "Hide the steps";
+    toggle.setAttribute("aria-label", toggle.textContent + ": " + f.title);
+    toggle.setAttribute("aria-expanded", String(!steps.hidden));
+  };
+  return [toggle, steps];
+}
+
 function row(f) {
   const box = el("div", "finding");
   const body = el("div");
@@ -47,12 +88,7 @@ function row(f) {
     }
     if (f.if_skipped) body.append(el("p", "skip", f.if_skipped));
     if (f.detail) body.append(el("p", "reason", "Reason: " + f.detail));
-    if (f.page) {
-      const b = el("button", "open", PAGE_BUTTONS[f.page]);
-      b.type = "button";
-      b.onclick = () => call("open_page", { page: f.page }).then(() => say(""), (e) => say(String(e)));
-      body.append(b);
-    }
+    if (f.steps.length) body.append(...howTo(f));
   }
   box.append(mark(f.status), body);
   return box;
@@ -74,7 +110,7 @@ function show(findings) {
   $("headline").textContent = todo.length ? things(todo.length) + " to sort out"
     : unsure.length ? "Nothing to fix in what we could check" : "Everything we checked looks good";
   $("summary").textContent = todo.length
-    ? "Nothing has been changed. This version only looks, so any fixing is up to you for now."
+    ? "Nothing has been changed. Press Show me how beside each one, then Check again when you're done."
     : "Nothing has been changed.";
   $("counts").replaceChildren(...[
     ["attention", todo.length, "to sort out"], ["unknown", unsure.length, "we couldn't check"], ["good", good.length, "already good"],

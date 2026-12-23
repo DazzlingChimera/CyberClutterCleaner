@@ -38,6 +38,9 @@ try {
     "Results showed after $([math]::Round($time.TotalSeconds, 1)) seconds"
     Start-Sleep 1
     Picture '2-results'
+    Press (Find 'Button' "Show me how: We didn't find a password manager")
+    Find 'Button' "Open Bitwarden's site" | Out-Null
+    Picture '3-steps'
     Press (Find 'Button' 'Copy results')
     Start-Sleep 1
     $copied = Get-Clipboard -Raw

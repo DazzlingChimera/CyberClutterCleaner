@@ -58,8 +58,15 @@ section + section { margin-top: 36px; }
 .finding .skip, .finding .reason { color: var(--soft); }
 .finding .reason { font-size: 16px; overflow-wrap: anywhere; }
 .finding ul { margin: 8px 0 0; padding-left: 22px; }
-.open { margin-top: 14px; padding: 8px 16px; border: 2px solid var(--deep); background: none; color: var(--deep); }
+.how, .open { padding: 8px 16px; border: 2px solid var(--deep); }
+.how { margin-top: 14px; background: var(--deep); color: #fff; }
+.how:hover { background: #1d5061; }
+.open { display: block; margin-top: 10px; background: none; color: var(--deep); }
 .open:hover { background: #e6f0f3; }
+.finding .steps ol, .finding .steps ul { margin: 16px 0 0; padding-left: 26px; max-width: 60ch; }
+.finding .steps ul { list-style: none; padding-left: 0; }
+.finding .steps li { padding: 4px 0 10px 4px; }
+.finding .steps li::marker { font-weight: 700; }
 
 /* Shape and color both tell the three results apart. */
 .mark { flex: none; width: 28px; height: 28px; display: grid; place-items: center; font-weight: 700; font-size: 18px; line-height: 1; }
