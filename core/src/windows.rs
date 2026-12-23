@@ -5,11 +5,12 @@ use crate::facts::*;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
-use windows::core::{w, BSTR};
+use windows::core::{s, w, BSTR};
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::NetworkManagement::WindowsFirewall::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
+use windows::Win32::System::LibraryLoader::*;
 use windows::Win32::System::UpdateAgent::*;
 use windows::Win32::UI::Shell::PropertiesSystem::PSGetPropertyKeyFromName;
 use windows::Win32::UI::Shell::*;
@@ -115,15 +116,18 @@ fn newest_fix() -> Read<Option<Day>> {
     std::thread::spawn(look).join().unwrap_or_else(|_| Err("the check crashed".into()))
 }
 
-#[link(name = "wscapi", kind = "raw-dylib")]
-extern "system" {
-    // Declared here because the ready-made version hides the "service isn't running" answer.
-    fn WscGetSecurityProviderHealth(providers: u32, health: *mut i32) -> i32;
-}
+/// Looked up while running: Windows Server has no wscapi.dll, and the program wouldn't start without it.
+/// The windows crate's own version hides the "service isn't running" answer.
+type HealthCall = unsafe extern "system" fn(u32, *mut i32) -> i32;
 
 fn security(provider: u32) -> Read<Health> {
+    let ask: HealthCall = unsafe {
+        let lib = LoadLibraryExW(w!("wscapi.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).map_err(say)?;
+        let f = GetProcAddress(lib, s!("WscGetSecurityProviderHealth")).ok_or("Windows Security isn't available")?;
+        std::mem::transmute::<unsafe extern "system" fn() -> isize, HealthCall>(f)
+    };
     let mut health = -1;
-    match unsafe { WscGetSecurityProviderHealth(provider, &mut health) } {
+    match unsafe { ask(provider, &mut health) } {
         0 => match health {
             0 => Ok(Health::Good),
             1 => Ok(Health::NotMonitored),
