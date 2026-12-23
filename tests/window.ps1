@@ -2,9 +2,10 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 New-Item -ItemType Directory -Force results | Out-Null
-# Windows' file window doesn't always answer the screen reader's way of typing, so it gets plain window messages.
 Add-Type -Namespace Win -Name Message -MemberDefinition '
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, int message, IntPtr a, string text);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
+    [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, int message, IntPtr a, IntPtr b);'
 $ui = [Windows.Automation.AutomationElement]
 $all = [Windows.Automation.TreeScope]::Descendants
@@ -27,30 +28,24 @@ function Find($type, $name, $seconds = 40) {
     }
     throw "Never saw the $name"
 }
-function FindInDialog($id, $class) {
-    # Windows' own window for choosing a file is separate from ours, but belongs to the same program.
-    $mine = New-Object Windows.Automation.PropertyCondition($ui::ProcessIdProperty, $app.Id)
-    # The files in the list are numbered too, so the number alone isn't enough.
-    $what = New-Object Windows.Automation.AndCondition @(
-        (New-Object Windows.Automation.PropertyCondition($ui::AutomationIdProperty, $id)),
-        (New-Object Windows.Automation.PropertyCondition($ui::ClassNameProperty, $class)))
+function ChooseFile($title, $file) {
+    # Windows' file window only half answers the way screen readers ask, so this goes by its parts.
     for ($i = 0; $i -lt 60; $i++) {
-        $app.Refresh()
-        $windows = @($ui::RootElement.FindAll([Windows.Automation.TreeScope]::Children, $mine)) + @($ui::FromHandle($app.MainWindowHandle))
-        foreach ($w in $windows) {
-            $dialogs = @($w) + @($w.FindAll([Windows.Automation.TreeScope]::Children, $mine))
-            foreach ($d in $dialogs | Where-Object { $_.Current.ClassName -eq '#32770' }) {
-                $found = $d.FindFirst($all, $what)
-                if ($found) { return $found }
-            }
-        }
         Start-Sleep -Milliseconds 500
+        $window = [Win.Message]::FindWindowEx([IntPtr]::Zero, [IntPtr]::Zero, '#32770', $title)
+        $box = $window
+        foreach ($part in 'ComboBoxEx32', 'ComboBox', 'Edit') {
+            if ($box -ne [IntPtr]::Zero) { $box = [Win.Message]::FindWindowEx($box, [IntPtr]::Zero, $part, [NullString]::Value) }
+        }
+        if ($box -ne [IntPtr]::Zero) {
+            Start-Sleep 2
+            [Win.Message]::SendMessage($box, 0x000C, [IntPtr]::Zero, $file) | Out-Null # WM_SETTEXT
+            Picture '9-choose'
+            [Win.Message]::PostMessage([Win.Message]::GetDlgItem($window, 1), 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null # BM_CLICK on Open
+            return
+        }
     }
-    foreach ($w in $windows) {
-        "window [$($w.Current.Name)] $($w.Current.ClassName)" | Out-Host
-        foreach ($e in $w.FindAll($all, [Windows.Automation.Condition]::TrueCondition)) { "    $($e.Current.ControlType.ProgrammaticName) [$($e.Current.Name)] $($e.Current.AutomationId) $($e.Current.ClassName)" | Out-Host }
-    }
-    throw "Never saw $id in the window for choosing a file"
+    throw "Never saw the window called $title"
 }
 function Press($button) {
     $name = $button.Current.Name
@@ -132,11 +127,7 @@ try {
     Start-Sleep 1
     Picture '8-move'
     Press $choose
-    $box = FindInDialog '1148' 'Edit'
-    Start-Sleep 2
-    [Win.Message]::SendMessage([IntPtr]$box.Current.NativeWindowHandle, 0x000C, [IntPtr]::Zero, $file) | Out-Null # WM_SETTEXT
-    Picture '9-choose'
-    [Win.Message]::PostMessage([IntPtr](FindInDialog '1' 'Button').Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null # BM_CLICK
+    ChooseFile 'Choose the password file' $file
     Find 'Text' '7 logins found' 90 | Out-Null
     Start-Sleep 1
     Picture '10-found'
