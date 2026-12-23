@@ -11,7 +11,7 @@ pub enum Page {
     RecoveryKeys, WindowsDownload, FirefoxDownload, Bitwarden,
     Firefox, FirefoxImport, BlockedTest,
     BitwardenSignup, BitwardenTwoStep, BitwardenImport, BitwardenDownload,
-    ChromePasswords, EdgePasswords, FirefoxPasswords, OnedriveSite,
+    Chrome, Edge, FirefoxPasswords, OnedriveSite,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

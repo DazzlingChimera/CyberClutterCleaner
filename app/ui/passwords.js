@@ -25,11 +25,13 @@ const PHONE = [
 ];
 const EXPORT = {
   chrome: ["Chrome", [
-    step("Open Chrome's password settings. If the wrong page opens, click the three dots at the top right, then Passwords and autofill, Google Password Manager, and Settings.", "chromepasswords"),
+    step("Open Chrome.", "chrome"),
+    step("Click the three dots at the top right, then Passwords and autofill, then Google Password Manager. In the page that opens, choose Settings on the left."),
     step("Beside Export passwords, choose Download file. Type your Windows PIN or password if it asks."),
   ]],
   edge: ["Edge", [
-    step("Open Edge's passwords. If the wrong page opens, click the three dots at the top right, then Passwords.", "edgepasswords"),
+    step("Open Edge.", "edge"),
+    step("Click the three dots at the top right, then Passwords."),
     step("Click the three dots beside your saved passwords and choose Export passwords. Type your Windows PIN or password if it asks."),
   ]],
   firefox: ["Firefox", [

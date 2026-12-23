@@ -121,6 +121,10 @@ try {
     Picture '8-move'
     Press $choose
     $box = FindInDialog '1148'
+    # On some computers this is a list with the text box inside it.
+    if ($box.Current.ControlType -ne [Windows.Automation.ControlType]::Edit) {
+        $box = $box.FindFirst($all, (New-Object Windows.Automation.PropertyCondition($ui::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)))
+    }
     $box.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($file)
     Picture '9-choose'
     Press (FindInDialog '1')

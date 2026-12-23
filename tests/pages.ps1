@@ -20,7 +20,7 @@ $pages = [ordered]@{
     updates = 'Check for updates'; privacy = 'Find my device|App permissions'; programs = 'Sort by|Search apps'
     browsers = 'Set defaults for applications|Set a default'; bitlocker = '\[BitLocker Drive Encryption\]'
     prompts = '\[User Account Control Settings\]'; security = '\[Windows Security\]'
-    edgepasswords = '\[.*[Pp]assword.*Edge'; firefoxpasswords = '\[Passwords.*Firefox'
+    edge = '\[.*Microsoft.*Edge\]'; firefoxpasswords = '\[Passwords.*Firefox'
     bitwardensignup = '\[.*Bitwarden.*Firefox'; bitwardentwostep = '\[Bitwarden Web'; bitwardenimport = '\[Bitwarden Web'
 }
 # These browsers have never been opened here, and would show a welcome window first.
@@ -29,7 +29,7 @@ $chrome = "$env:LOCALAPPDATA\Google\Chrome\User Data"
 New-Item -ItemType Directory -Force $chrome | Out-Null
 New-Item -ItemType File -Force "$chrome\First Run" | Out-Null
 # Not every test computer has Chrome.
-if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe') { $pages.chromepasswords = '\[.*Password' }
+if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe') { $pages.chrome = '\[.*Google Chrome\]' }
 foreach ($page in $pages.Keys) {
     & out/report.exe open $page
     $found = $false

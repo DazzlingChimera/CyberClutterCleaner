@@ -30,8 +30,8 @@ const PAGE_BUTTONS = {
   bitwardentwostep: "Open two-step login",
   bitwardenimport: "Open Bitwarden's import page",
   bitwardendownload: "Open Bitwarden's download page",
-  chromepasswords: "Open Chrome's password settings",
-  edgepasswords: "Open Edge's passwords",
+  chrome: "Open Chrome",
+  edge: "Open Edge",
   firefoxpasswords: "Open Firefox's passwords",
   onedrivesite: "Open OneDrive online",
 };
