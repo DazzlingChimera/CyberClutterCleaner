@@ -9,7 +9,11 @@ Add-Type -Namespace Win -Name Message -MemberDefinition '
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, int message, IntPtr a, IntPtr b);'
 $ui = [Windows.Automation.AutomationElement]
 $all = [Windows.Automation.TreeScope]::Descendants
-$app = Start-Process (Resolve-Path out/CyberClutterCleaner.exe) -PassThru
+# A copy with an awkward name, because this one deletes itself at the end.
+$copy = "$env:USERPROFILE\Downloads\Cyber & Clutter! 100%TEMP% (1).exe"
+New-Item -ItemType Directory -Force (Split-Path $copy) | Out-Null
+Copy-Item out/CyberClutterCleaner.exe $copy
+$app = Start-Process -FilePath $copy -PassThru
 
 function Find($type, $name, $seconds = 40) {
     $type = [Windows.Automation.ControlType]::$type
@@ -151,7 +155,46 @@ try {
     Press (Find 'Button' 'Open the list')
     Start-Sleep 8
     Picture '13-list'
-    Press (Find 'Button' 'Close')
-    if (-not $app.WaitForExit(10000)) { throw 'Close did not close the program' }
+
+    # The big accounts. Nothing is signed in here, so this only goes through the questions.
+    Press (Find 'Button' 'Next: protect your big accounts')
+    Press (Find 'Button' 'Start with my email')
+    Press (Find 'Button' "No, or I'm not sure")
+    Press (Find 'Button' "I've sorted it out")
+    foreach ($b in 'Yes, both are mine', 'Yes, nothing strange there', 'Yes, I know them all') { Press (Find 'Button' $b) }
+    $next = Find 'Button' 'Next: your other big accounts'
+    if ($next.Current.IsEnabled) { throw 'It let someone go on without a second way in' }
+    Picture '14-lock'
+    foreach ($t in 'My email has its own password*', 'Two-step login is on*', 'I have a second way in*') { TickLike $t }
+    Press (Find 'Button' 'Next: your other big accounts')
+    Press (Find 'Button' 'Next: protect this computer')
+    Find 'Button' 'Next: turn down tracking' | Out-Null
+    Start-Sleep 1
+    Picture '15-computer'
+    Press (Find 'Button' 'Next: turn down tracking')
+    $down = Find 'Button' 'Turn down the ticked ones'
+    Start-Sleep 1
+    Picture '16-tracking'
+    Press $down
+    Press (Find 'Button' 'Next: finish' 60)
+    if ((Rules) -notmatch 'DiagnosticData') { throw 'The window did not turn down tracking' }
+    Press (Find 'Button' 'Make the card' 60)
+    Start-Sleep 6
+    Picture '17-card'
+    if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Emergency card.html")) { throw 'No card on the desktop' }
+    Press (Find 'Button' 'Undo everything')
+    Press (Find 'Button' 'Finish' 60)
+    if ((Rules) -ne $before) { throw 'Undo everything did not restore the earlier rules' }
+    Press (Find 'Button' 'Remove this app' 60)
+    Start-Sleep 1
+    Picture '18-remove'
+    Press (Find 'Button' 'Remove it now')
+    if (-not $app.WaitForExit(15000)) { throw 'It did not close' }
+    $scratch = "$env:TEMP\CyberClutterCleaner"
+    for ($i = 0; $i -lt 60 -and ((Test-Path -LiteralPath $copy) -or (Test-Path $scratch)); $i++) { Start-Sleep 1 }
+    if (Test-Path -LiteralPath $copy) { throw 'The program is still there' }
+    if (Test-Path $scratch) { throw 'Its temporary files are still there' }
+    "The app and its temporary files were gone after $i seconds"
+    if (Test-Path 'HKLM:\SOFTWARE\CyberClutterCleaner') { throw 'The undo record was left behind' }
     'The window works.'
 } catch { Picture 'problem'; throw }

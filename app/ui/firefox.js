@@ -1,22 +1,14 @@
 "use strict";
 // The Firefox screen: choose what to add, see what's on, and undo it.
-const BUTTONS = ["check", "firefox", "passwords", "apply", "next", "copy", "back", "close"];
-let goBack = home;
+const BUTTONS = ["check", "apply", "next", "copy", "back", "close"];
+let goBack = () => {};
+
+const PERMISSION = "Windows will ask if you want to allow this. Check that it names Cyber Clutter Cleaner, then choose Yes. It says the publisher is unknown because this is a homemade app.";
+// Steps finished since the app was opened.
+const done = new Set();
 
 function buttons(...shown) {
   for (const id of BUTTONS) $(id).hidden = !shown.includes(id);
-}
-
-// Show the way in once there's something to do there.
-async function offerFirefox(checked) {
-  const setup = await call("firefox_setup").catch(() => null);
-  const ours = setup && setup.offers.some((o) => o.state === "ours");
-  if (!checked && !ours) return;
-  $("firefox").textContent = ours ? "Firefox setup and undo" : "Set up Firefox";
-  $("firefox").hidden = false;
-  if (ours) $("passwords").hidden = false;
-  $("firefox").className = checked && !ours ? "primary" : "quiet";
-  $("check").className = checked && !ours ? "quiet" : "primary";
 }
 
 function choice(o, ticked) {
@@ -85,7 +77,11 @@ function drawFirefox(setup, headline, summary, showNext) {
   $("apply").textContent = setup.firefox === "missing" ? "Install and set up Firefox" : ours.length ? "Add the ticked ones" : "Set up Firefox";
   $("results").replaceChildren(...parts);
   $("results").scrollTop = 0;
-  buttons(...(ready.length ? ["apply"] : []), ...(showNext ? ["passwords"] : []), "back", "close");
+  $("apply").className = showNext ? "quiet" : "primary";
+  $("apply").onclick = () => change(true, ticked("ready"));
+  next("Next: set up Bitwarden", openBitwarden);
+  $("next").disabled = false;
+  buttons(...(ready.length ? ["apply"] : []), ...(showNext ? ["next"] : []), "back", "close");
   const count = () => { $("apply").disabled = !ticked("ready").length; };
   $("results").onchange = count;
   count();
@@ -111,27 +107,14 @@ async function change(on, items) {
   say("");
   buttons();
   $("headline").textContent = on ? "Setting up Firefox" : "Undoing";
-  $("summary").textContent = "Windows will ask if you want to allow this. Check that it names Cyber Clutter Cleaner, then choose Yes. It says the publisher is unknown because this is a homemade app."
+  $("summary").textContent = PERMISSION
     + (on ? " If Firefox has to be downloaded, this can take a few minutes." : "");
   $("results").replaceChildren(group("Working on it", "Please leave this window open.", el("div", "bar")));
   let problem = "";
   try { await call("firefox_change", { on, items }); } catch (e) { problem = String(e); }
   if (problem) await openFirefox("That didn't fully work", problem, false);
-  else if (on) await openFirefox("Firefox is set up", "A few things are left for you to do. Go through the list from the top.", true);
+  else if (on) { done.add("firefox"); await openFirefox("Firefox is set up", "A few things are left for you to do. Go through the list from the top.", true); }
   else await openFirefox("Undone", "Firefox's earlier settings are back. They take effect the next time Firefox opens.", false);
 }
 
-$("firefox").onclick = () => { say(""); openFirefox(); };
-$("apply").onclick = () => change(true, ticked("ready"));
 $("back").onclick = () => goBack();
-function home() {
-  say("");
-  $("results").onchange = null;
-  $("firefox").hidden = false;
-  if (last.length) { buttons("check", "firefox", "passwords", "copy", "close"); show(last); }
-  else { buttons("check", "firefox", "close"); start(); }
-  offerFirefox(last.length > 0);
-  $("headline").focus();
-}
-start();
-offerFirefox(false);

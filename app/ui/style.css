@@ -102,6 +102,22 @@ summary { font-size: 22px; font-weight: 700; cursor: pointer; }
 .fold { margin-top: 36px; }
 .fold summary { font-size: 20px; }
 
+.menu { list-style: none; margin: 14px 0 0; padding: 0; }
+.go { display: grid; grid-template-columns: 36px 1fr; gap: 0 16px; align-items: center; width: 100%; padding: 14px 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); text-align: left; }
+.go:hover { background: #e6f0f3; }
+.go .words { display: grid; font-weight: 400; }
+.go .words strong { font-size: 20px; line-height: 1.4; }
+.go .words span { color: var(--soft); }
+.number { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--deep); color: #fff; }
+.number.done { background: var(--good); }
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.ask strong { flex: 1 1 100%; font-size: 20px; overflow-wrap: anywhere; }
+.ask .open { margin: 0; }
+.ask p { margin: 0; }
+.plain { margin: 10px 0 0; padding-left: 22px; max-width: 62ch; }
+.plain li { padding: 3px 0; }
+main > .open { margin-top: 28px; }
+
 @media (max-width: 720px) {
   html, body { height: auto; }
   body { display: block; }

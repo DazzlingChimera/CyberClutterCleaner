@@ -88,7 +88,7 @@ impl Item {
         }
     }
 
-    fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
         match self {
             Item::Scams => "Block known scam sites",
             Item::Ublock => "Block ads and fake download buttons",
@@ -166,6 +166,7 @@ pub fn taken(item: Item, store: &dyn Store, elsewhere: &BTreeSet<String>) -> Rea
     let filled = |key: String| store.names(&key).map(|n| n.is_some_and(|n| !n.is_empty()));
     for edit in item.edits() {
         match edit {
+            Edit::Setting { key, name, .. } => if store.get(&key, name)?.is_some() { return Ok(true); },
             Edit::Value { key: "", name, .. } => {
                 if elsewhere.contains(&name) || store.get(POLICY, &name)?.is_some() { return Ok(true); }
             }
@@ -298,12 +299,12 @@ impl Job {
 /// How the part with administrator rights went. It can only answer with a number.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(u32)]
-pub enum Outcome { Done = 0, Refused = 10, NoDownload = 11, NotMozilla = 12, NoInstall = 13, NotChanged = 14, SomeLeft = 15, NotUndone = 16 }
+pub enum Outcome { Done = 0, Refused = 10, NoDownload = 11, NotMozilla = 12, NoInstall = 13, NotChanged = 14, SomeLeft = 15, NotUndone = 16, FirewallOff = 17 }
 
 impl Outcome {
     pub fn from_code(code: u32) -> Option<Outcome> {
         use Outcome::*;
-        [Done, Refused, NoDownload, NotMozilla, NoInstall, NotChanged, SomeLeft, NotUndone].into_iter().find(|o| *o as u32 == code)
+        [Done, Refused, NoDownload, NotMozilla, NoInstall, NotChanged, SomeLeft, NotUndone, FirewallOff].into_iter().find(|o| *o as u32 == code)
     }
     pub fn message(self) -> &'static str {
         match self {
@@ -315,6 +316,7 @@ impl Outcome {
             Outcome::NotChanged => "Some settings couldn't be changed. The list shows which ones are on.",
             Outcome::SomeLeft => "Undone, except for settings that something else has changed since. We left those alone.",
             Outcome::NotUndone => "Something couldn't be undone. The list shows what's still on. Try again.",
+            Outcome::FirewallOff => "The firewall couldn't be turned on. If this computer belongs to a workplace, ask them. Otherwise use the steps instead.",
         }
     }
 }

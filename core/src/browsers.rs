@@ -1,5 +1,5 @@
 //! Reads the list of installed browser extensions from their own description files.
-//! It never opens browser history, cookies or saved passwords.
+//! It also reads which websites may send notifications. It never opens browser history, cookies or saved passwords.
 use crate::facts::{Extension, Read};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -84,6 +84,27 @@ pub fn chromium(user_data: &Path, browser: &'static str) -> Read<Vec<Extension>>
         }
     }
     Ok(found.into_values().collect())
+}
+
+/// Websites that may send notifications, from the browser's settings file. `user_data` as above.
+pub fn alert_sites(user_data: &Path) -> Read<Vec<String>> {
+    let mut found = std::collections::BTreeSet::new();
+    for profile in folders(user_data)? {
+        let settings = match json(&profile.join("Preferences")) {
+            Ok(v) => v,
+            Err(e) if e == "NotFound" => continue,
+            Err(e) => return Err(e),
+        };
+        let Some(sites) = settings["profile"]["content_settings"]["exceptions"]["notifications"].as_object() else { continue };
+        for (pattern, choice) in sites {
+            // 1 means allowed. Looks like "https://news.example.com:443,*".
+            if choice["setting"] != 1 { continue; }
+            let site = pattern.split(',').next().unwrap_or(pattern);
+            let site = site.split_once("://").map_or(site, |(_, rest)| rest);
+            found.insert(site.strip_suffix(":443").or(site.strip_suffix(":80")).unwrap_or(site).trim_start_matches("[*.]").to_string());
+        }
+    }
+    Ok(found.into_iter().collect())
 }
 
 /// A Firefox add-on, including ones that are turned off.
@@ -255,6 +276,19 @@ mod tests {
         put(&d, "Profiles/new.default/prefs.js", "// Mozilla\nuser_pref(\"dom.security.https_only_mode\", true);\n");
         let own = firefox_choices(&d).unwrap().own;
         assert_eq!(own.into_iter().collect::<Vec<_>>(), [("dom.security.https_only_mode".to_string(), "true".to_string())]);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn only_allowed_sites_can_send_alerts() {
+        let d = temp("alerts");
+        assert!(alert_sites(&d.join("nothing")).unwrap().is_empty());
+        put(&d, "Default/Preferences", r#"{"profile":{"content_settings":{"exceptions":{"notifications":{
+            "https://win-prize.example:443,*":{"setting":1},"https://asked.example:443,*":{"setting":2},"https://[*.]mail.example,*":{"setting":1}}}}}}"#);
+        put(&d, "Profile 1/Preferences", "{}");
+        assert_eq!(alert_sites(&d).unwrap(), ["mail.example", "win-prize.example"]);
+        put(&d, "Profile 2/Preferences", "{oops");
+        assert!(alert_sites(&d).is_err());
         fs::remove_dir_all(d).unwrap();
     }
 

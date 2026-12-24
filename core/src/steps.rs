@@ -12,6 +12,12 @@ pub enum Page {
     Firefox, FirefoxImport, BlockedTest,
     BitwardenSignup, BitwardenTwoStep, BitwardenImport, BitwardenDownload,
     Chrome, Edge, FirefoxPasswords, OnedriveSite,
+    // The big accounts.
+    GoogleDevices, GooglePhone, GoogleEmail, GmailForwarding, GmailFilters, GoogleApps, GooglePassword, GoogleTwoStep,
+    MicrosoftActivity, MicrosoftDevices, MicrosoftSignIn, OutlookForwarding, OutlookRules, MicrosoftApps, MicrosoftPassword,
+    Apple,
+    // Windows' own privacy pages.
+    Location, Clipboard, Taskbar,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -102,6 +108,24 @@ pub fn for_finding(x: &Finding, f: &Facts) -> Vec<Step> {
         ],
         _ => vec![],
     }
+}
+
+/// How to stop websites sending alerts, for the browsers that have any.
+pub fn for_alerts(sites: &Read<Vec<(String, &'static str)>>) -> Vec<Step> {
+    let has = |browser: &str| sites.as_ref().map_or(true, |s| s.iter().any(|(_, b)| *b == browser));
+    let mut steps = vec![];
+    if has("Chrome") {
+        steps.push(go(Page::Chrome, "Open Chrome. Click the three dots at the top right, then Settings, Privacy and security, Site settings, and Notifications."));
+        steps.push(then("Under \"Allowed to send notifications\", click the three dots beside each site you don't want and choose Block."));
+    }
+    if has("Edge") {
+        steps.push(go(Page::Edge, "Open Edge. Click the three dots at the top right, then Settings, Privacy, search, and services, Site permissions, and All sites."));
+        steps.push(then("Open the site you don't want, and beside Notifications choose Block."));
+    }
+    if sites.as_ref().is_ok_and(|s| s.iter().any(|(_, b)| *b == "Brave")) {
+        steps.push(then("In Brave, click the three lines at the top right, then Settings, Privacy and security, Site and Shields Settings, and Notifications. Block the sites you don't want."));
+    }
+    steps
 }
 
 fn encryption(f: &Facts) -> Vec<Step> {

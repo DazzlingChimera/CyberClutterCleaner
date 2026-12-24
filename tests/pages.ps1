@@ -21,6 +21,7 @@ $pages = [ordered]@{
     browsers = 'Set defaults for applications|Set a default'; bitlocker = '\[BitLocker Drive Encryption\]'
     prompts = '\[User Account Control Settings\]'; security = '\[Windows Security\]'
     edge = '\] msedge$'; firefoxpasswords = '\[Passwords.*Firefox'
+    location = 'Location services|Location for this device'; taskbar = 'Taskbar behaviors'
     bitwardensignup = '\[.*Bitwarden.*Firefox'; bitwardentwostep = '\[Bitwarden Web'; bitwardenimport = '\[Bitwarden Web'
 }
 # These browsers have never been opened here, and would show a welcome window first.
@@ -28,6 +29,8 @@ New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' | New-ItemProperty -Nam
 $chrome = "$env:LOCALAPPDATA\Google\Chrome\User Data"
 New-Item -ItemType Directory -Force $chrome | Out-Null
 New-Item -ItemType File -Force "$chrome\First Run" | Out-Null
+# The server edition has no Clipboard page.
+if ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').InstallationType -eq 'Client') { $pages.clipboard = 'Clipboard history' }
 # Not every test computer has Chrome.
 if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe') { $pages.chrome = '\] chrome$' }
 foreach ($page in $pages.Keys) {

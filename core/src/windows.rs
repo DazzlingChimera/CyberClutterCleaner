@@ -47,7 +47,7 @@ pub fn read() -> Facts {
     }
 }
 
-fn os() -> Read<Os> {
+pub fn os() -> Read<Os> {
     let k = RegKey::predef(HKEY_LOCAL_MACHINE)
         .open_subkey_with_flags(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", KEY_READ | KEY_WOW64_64KEY).map_err(say)?;
     let build: String = k.get_value("CurrentBuildNumber").map_err(say)?;
@@ -235,6 +235,16 @@ fn extensions() -> Read<Vec<Extension>> {
     Ok(all)
 }
 
+/// Websites that may send notifications, and the browser each belongs to.
+pub fn alert_sites() -> Read<Vec<(String, &'static str)>> {
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or("LOCALAPPDATA is not set")?;
+    let mut all = vec![];
+    for (folder, browser) in [(r"Google\Chrome\User Data", "Chrome"), (r"Microsoft\Edge\User Data", "Edge"), (r"BraveSoftware\Brave-Browser\User Data", "Brave")] {
+        all.extend(browsers::alert_sites(&local.join(folder))?.into_iter().map(|site| (site, browser)));
+    }
+    Ok(all)
+}
+
 /// Open one of our listed pages.
 pub fn open(page: crate::Page) -> Read<()> {
     use crate::Page::*;
@@ -250,14 +260,30 @@ pub fn open(page: crate::Page) -> Read<()> {
         Edge => return open_browser("msedge.exe", "Edge"),
         _ => {}
     }
-    let bitwarden = match page {
+    let account = match page {
         BitwardenSignup => Some("https://bitwarden.com/go/start-free/"),
         BitwardenTwoStep => Some("https://vault.bitwarden.com/#/settings/security/two-factor"),
         BitwardenImport => Some("https://vault.bitwarden.com/#/tools/import"),
+        GoogleDevices => Some("https://myaccount.google.com/device-activity"),
+        GooglePhone => Some("https://myaccount.google.com/signinoptions/rescuephone"),
+        GoogleEmail => Some("https://myaccount.google.com/recovery/email"),
+        GmailForwarding => Some("https://mail.google.com/mail/u/0/#settings/fwdandpop"),
+        GmailFilters => Some("https://mail.google.com/mail/u/0/#settings/filters"),
+        GoogleApps => Some("https://myaccount.google.com/permissions"),
+        GooglePassword => Some("https://myaccount.google.com/signinoptions/password"),
+        GoogleTwoStep => Some("https://myaccount.google.com/signinoptions/twosv"),
+        MicrosoftActivity => Some("https://account.microsoft.com/security"),
+        MicrosoftDevices => Some("https://account.microsoft.com/devices"),
+        MicrosoftSignIn => Some("https://account.live.com/proofs/manage"),
+        OutlookForwarding => Some("https://outlook.live.com/mail/options/mail/forwarding"),
+        OutlookRules => Some("https://outlook.live.com/mail/options/mail/rules"),
+        MicrosoftApps => Some("https://account.microsoft.com/privacy/app-access"),
+        MicrosoftPassword => Some("https://account.live.com/password/Change"),
+        Apple => Some("https://account.apple.com/"),
         _ => None,
     };
     // In Firefox if it's there, because that's where Bitwarden's button is.
-    if let Some(address) = bitwarden { if open_firefox(Some(address)).is_ok() { return Ok(()); } }
+    if let Some(address) = account { if open_firefox(Some(address)).is_ok() { return Ok(()); } }
     // Full paths, so a planted file with the same name next to our program can't run instead.
     let system = |file: &str| {
         std::env::var("SystemRoot").map(|r| format!(r"{r}\System32\{file}")).map_err(say)
@@ -277,8 +303,10 @@ pub fn open(page: crate::Page) -> Read<()> {
         Bitwarden => ("https://bitwarden.com/".to_string(), ""),
         BitwardenDownload => ("https://bitwarden.com/download/".to_string(), ""),
         OnedriveSite => ("https://onedrive.live.com/".to_string(), ""),
-        BitwardenSignup | BitwardenTwoStep | BitwardenImport => (bitwarden.unwrap_or_default().to_string(), ""),
-        Firefox | FirefoxImport | BlockedTest | FirefoxPasswords | Chrome | Edge => return Err("not a Windows page".into()),
+        Location => ("ms-settings:privacy-location".to_string(), ""),
+        Taskbar => ("ms-settings:taskbar".to_string(), ""),
+        Clipboard => ("ms-settings:clipboard".to_string(), ""),
+        _ => (account.ok_or("not a Windows page")?.to_string(), ""),
     };
     let r = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(what), &HSTRING::from(with), None, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL) };
     if r.0 as isize > 32 { Ok(()) } else { Err("Windows couldn't open that page.".into()) }
