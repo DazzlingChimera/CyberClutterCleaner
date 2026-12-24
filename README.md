@@ -2,7 +2,7 @@
 
 A run-once Windows program that helps people who aren't technical get safer online.
 
-It has two parts so far: the **quick check** and the **Firefox setup**.
+It has three parts so far: the **quick check**, the **Firefox setup** and the **password move**.
 
 ## Quick check
 
@@ -43,6 +43,25 @@ Installs Firefox if it's missing, then switches on the parts the person ticks. W
 - Firefox's wait for Quad9 is cut from 30 to 3 seconds. Otherwise uBlock Origin holds up hotel Wi-Fi sign-in pages for over a minute ([Mozilla's bug](https://bugzilla.mozilla.org/show_bug.cgi?id=2095141)).
 - Only Mozilla's own installer is run: the download is refused unless Windows confirms Mozilla signed it.
 
+## Password move
+
+Walks someone through a free Bitwarden account, then moves the passwords from Chrome, Edge, Brave or Firefox.
+
+1. The person can't go on until they've ticked that two-step login is on, the recovery code is on paper, and they can get into their email without Bitwarden.
+2. They export their passwords to a file and choose it. The app finds passwords that are reused, easy to guess (by the same measure Bitwarden uses) or in known leaks.
+3. They import the file into Bitwarden themselves and confirm that it worked.
+4. The app deletes the file, checks that it's gone, and offers to delete other password files in the same folder or the Recycle Bin.
+5. It saves `Password to-do list.html` on the desktop, with a change-password link for each site. The page works without the app and never says why a site is on it.
+
+What happens to the passwords:
+
+- They are read into memory, wiped after the check, and never written down. The screens only get site names and yes-or-no answers.
+- Nothing is sent except the first five characters of each password's SHA-1 fingerprint, to [Have I Been Pwned](https://haveibeenpwned.com/API/v3), and two requests to each listed site that isn't on Apple's list, to find its change-password page.
+- "Deleted" doesn't mean unrecoverable. Overwriting isn't reliable on modern drives, so encryption is what protects the rest.
+- The old browser keeps its passwords until the last item on the to-do list.
+
+The tests use made-up passwords only. They record everything the app sends, then search the computer for any password left in a file.
+
 ## Layout
 
 - `core/src/windows.rs`: reads facts from Windows. A Mac version would add one more file like it.
@@ -50,7 +69,11 @@ Installs Firefox if it's missing, then switches on the parts the person ticks. W
 - `core/src/steps.rs`: the instructions behind each "Show me how" button, and the only pages the app may open.
 - `core/src/firefox.rs`: what the Firefox setup offers, and the settings behind each part.
 - `core/src/undo.rs`: makes changes so that they can be put back exactly.
-- `core/src/windows_setup.rs`: the only file that changes anything. The app starts itself again with administrator rights for this, and that copy accepts only a short list of named jobs.
+- `core/src/windows_setup.rs`: the only file that changes settings. The app starts itself again with administrator rights for this, and that copy accepts only a short list of named jobs.
+- `core/src/passwords.rs`: reads a password file and decides which sites need a new password.
+- `core/src/moving.rs`: remembers which files were chosen, so the screens can't name a file to delete.
+- `core/src/todo.rs`: the to-do page and its links. The list of links is [Apple's](https://github.com/apple/password-manager-resources), under the license beside it.
+- `core/src/windows_passwords.rs`: choosing a file, the Recycle Bin, and the only code that uses the internet from the window.
 - `app/`: the window. Its screens are plain web pages in `app/ui`.
 - `tests/`: runs the built program on GitHub's Windows machines and compares it with Windows' own tools.
 

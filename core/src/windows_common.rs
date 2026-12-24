@@ -1,7 +1,11 @@
 //! Small pieces shared by the part that reads Windows and the part that changes it.
 use crate::facts::Read;
+use std::path::PathBuf;
+use windows::core::{GUID, PWSTR};
 use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
+use windows::Win32::UI::Shell::{SHGetKnownFolderPath, KF_FLAG_DEFAULT};
 use winreg::enums::*;
 use winreg::RegKey;
 
@@ -57,5 +61,14 @@ pub fn running() -> Read<Vec<String>> {
         let _ = CloseHandle(snap);
         first.map_err(say)?;
         Ok(out)
+    }
+}
+
+pub fn known_folder(id: &GUID) -> Read<PathBuf> {
+    unsafe {
+        let p: PWSTR = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).map_err(say)?;
+        let text = p.to_string();
+        CoTaskMemFree(Some(p.0 as _));
+        text.map(PathBuf::from).map_err(say)
     }
 }

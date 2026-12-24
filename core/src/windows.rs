@@ -244,8 +244,20 @@ pub fn open(page: crate::Page) -> Read<()> {
         // The same page Firefox's own settings button opens.
         FirefoxImport => return open_firefox(Some("about:preferences#general-migrate")),
         BlockedTest => return open_firefox(Some("http://isitblocked.org/")),
+        FirefoxPasswords => return open_firefox(Some("about:logins")),
+        // They ignore the addresses of their own settings pages when started this way, so the steps say where to click.
+        Chrome => return open_browser("chrome.exe", "Chrome"),
+        Edge => return open_browser("msedge.exe", "Edge"),
         _ => {}
     }
+    let bitwarden = match page {
+        BitwardenSignup => Some("https://bitwarden.com/go/start-free/"),
+        BitwardenTwoStep => Some("https://vault.bitwarden.com/#/settings/security/two-factor"),
+        BitwardenImport => Some("https://vault.bitwarden.com/#/tools/import"),
+        _ => None,
+    };
+    // In Firefox if it's there, because that's where Bitwarden's button is.
+    if let Some(address) = bitwarden { if open_firefox(Some(address)).is_ok() { return Ok(()); } }
     // Full paths, so a planted file with the same name next to our program can't run instead.
     let system = |file: &str| {
         std::env::var("SystemRoot").map(|r| format!(r"{r}\System32\{file}")).map_err(say)
@@ -263,8 +275,23 @@ pub fn open(page: crate::Page) -> Read<()> {
         WindowsDownload => ("https://www.microsoft.com/software-download/windows11".to_string(), ""),
         FirefoxDownload => ("https://www.mozilla.org/firefox/new/".to_string(), ""),
         Bitwarden => ("https://bitwarden.com/".to_string(), ""),
-        Firefox | FirefoxImport | BlockedTest => return Err("not a Windows page".into()),
+        BitwardenDownload => ("https://bitwarden.com/download/".to_string(), ""),
+        OnedriveSite => ("https://onedrive.live.com/".to_string(), ""),
+        BitwardenSignup | BitwardenTwoStep | BitwardenImport => (bitwarden.unwrap_or_default().to_string(), ""),
+        Firefox | FirefoxImport | BlockedTest | FirefoxPasswords | Chrome | Edge => return Err("not a Windows page".into()),
     };
     let r = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(what), &HSTRING::from(with), None, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL) };
     if r.0 as isize > 32 { Ok(()) } else { Err("Windows couldn't open that page.".into()) }
+}
+
+fn open_browser(file: &str, name: &str) -> Read<()> {
+    for root in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+        let key = RegKey::predef(root).open_subkey_with_flags(format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{file}"), KEY_READ);
+        let Some(exe) = key.ok().and_then(|k| k.get_value::<String, _>("").ok()) else { continue };
+        let exe = PathBuf::from(exe.trim_matches('"'));
+        if exe.is_file() {
+            return std::process::Command::new(exe).arg("--new-window").spawn().map(|_| ()).map_err(|e| format!("{name} couldn't be opened ({e})."));
+        }
+    }
+    Err(format!("We couldn't find {name} on this computer."))
 }

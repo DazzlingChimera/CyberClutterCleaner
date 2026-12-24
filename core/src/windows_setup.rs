@@ -1,4 +1,4 @@
-//! Setting up Firefox on Windows. The only file that changes anything on the computer.
+//! Setting up Firefox on Windows. The only file that changes settings on the computer.
 use crate::browsers;
 use crate::facts::Read;
 use crate::firefox::*;
@@ -8,11 +8,10 @@ use std::collections::BTreeSet;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use windows::core::{w, GUID, HSTRING, PCWSTR, PWSTR};
+use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Security::Cryptography::*;
 use windows::Win32::Security::WinTrust::*;
-use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Shell::*;
@@ -230,15 +229,6 @@ pub fn admin(args: &[String]) -> u32 {
         if let Err(o) = install() { return o as u32; }
     }
     change(&mut whole_computer(), &job) as u32
-}
-
-fn known_folder(id: &GUID) -> Read<PathBuf> {
-    unsafe {
-        let p: PWSTR = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).map_err(say)?;
-        let text = p.to_string();
-        CoTaskMemFree(Some(p.0 as _));
-        text.map(PathBuf::from).map_err(say)
-    }
 }
 
 /// Windows' own folder, asked from Windows and not from settings another program could change.

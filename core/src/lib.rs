@@ -2,16 +2,20 @@
 //!
 //! `facts` says what each operating system must be able to answer, `rules` decides what the
 //! answers mean. `firefox` does the same for the Firefox setup, and `undo` makes sure every
-//! change can be put back.
+//! change can be put back. `passwords` reads an exported password file, `moving` looks after that
+//! file until it's deleted, and `todo` writes the to-do page.
 //!
-//! Only `system` (reads) and `setup_system` (changes) differ per operating system. A Mac version
+//! Only `system` (reads), `setup_system` (changes) and `passwords_system` differ per operating system. A Mac version
 //! adds one file for each, with the same functions.
 pub mod browsers;
 pub mod dates;
 pub mod facts;
 pub mod firefox;
+pub mod moving;
+pub mod passwords;
 pub mod rules;
 pub mod steps;
+pub mod todo;
 pub mod undo;
 
 #[cfg(windows)]
@@ -29,6 +33,13 @@ pub mod setup_system;
 #[cfg(not(windows))]
 #[path = "unsupported_setup.rs"]
 pub mod setup_system;
+
+#[cfg(windows)]
+#[path = "windows_passwords.rs"]
+pub mod passwords_system;
+#[cfg(not(windows))]
+#[path = "unsupported_passwords.rs"]
+pub mod passwords_system;
 
 pub use facts::Facts;
 pub use rules::{evaluate, Finding, Status};
