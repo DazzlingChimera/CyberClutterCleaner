@@ -15,7 +15,8 @@ $keys = @('HKLM\SOFTWARE\Policies', 'HKCU\Software\Policies') + ('AdvertisingInf
 function Everything {
     # A missing key writes an error, which is fine.
     $ErrorActionPreference = 'Continue'
-    ($keys | ForEach-Object { "== $_"; & cmd /c "reg query `"$_`" /s 2>nul" }) -join "`n" -replace '(?m)^.*AdvertisingInfo\\SecurityApplied.*\n?', '' # Windows adds that one itself
+    # Windows itself adds SecurityApplied, and reg puts an empty line around each key.
+    (($keys | ForEach-Object { "== $_"; & cmd /c "reg query `"$_`" /s 2>nul" }) | Where-Object { $_ -and $_ -notmatch 'AdvertisingInfo\\SecurityApplied' }) -join "`n"
 }
 # What Windows' own Settings page shows. Only Windows 11 has these pages in this form.
 function Switches($page) {
