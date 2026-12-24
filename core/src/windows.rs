@@ -304,7 +304,7 @@ pub fn open(page: crate::Page) -> Read<()> {
         BitwardenDownload => ("https://bitwarden.com/download/".to_string(), ""),
         OnedriveSite => ("https://onedrive.live.com/".to_string(), ""),
         Location => ("ms-settings:privacy-location".to_string(), ""),
-        ActivityHistory => ("ms-settings:privacy-activityhistory".to_string(), ""),
+        Taskbar => ("ms-settings:taskbar".to_string(), ""),
         Clipboard => ("ms-settings:clipboard".to_string(), ""),
         _ => (account.ok_or("not a Windows page")?.to_string(), ""),
     };

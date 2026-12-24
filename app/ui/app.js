@@ -51,7 +51,7 @@ const PAGE_BUTTONS = {
   microsoftpassword: "Open Microsoft password",
   apple: "Open Apple's account page",
   location: "Open Location",
-  activityhistory: "Open Activity history",
+  taskbar: "Open Taskbar settings",
   clipboard: "Open Clipboard",
 };
 const SYMBOL = { attention: "!", unknown: "?", good: "✓" };

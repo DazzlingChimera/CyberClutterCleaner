@@ -17,7 +17,7 @@ pub enum Page {
     MicrosoftActivity, MicrosoftDevices, MicrosoftSignIn, OutlookForwarding, OutlookRules, MicrosoftApps, MicrosoftPassword,
     Apple,
     // Windows' own privacy pages.
-    Location, ActivityHistory, Clipboard,
+    Location, Clipboard, Taskbar,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

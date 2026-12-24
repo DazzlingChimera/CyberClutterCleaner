@@ -10,10 +10,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Item { Ads, Diagnostics, Offers, Suggestions, Activity, Typing, Search, Edge, Speech, Clipboard, Widgets }
+pub enum Item { Ads, Diagnostics, Offers, Suggestions, Activity, Typing, Search, Edge, Speech, Clipboard }
 
-pub const ITEMS: [Item; 11] = [Item::Ads, Item::Diagnostics, Item::Offers, Item::Suggestions, Item::Activity, Item::Typing, Item::Search, Item::Edge,
-    Item::Speech, Item::Clipboard, Item::Widgets];
+pub const ITEMS: [Item; 10] = [Item::Ads, Item::Diagnostics, Item::Offers, Item::Suggestions, Item::Activity, Item::Typing, Item::Search, Item::Edge,
+    Item::Speech, Item::Clipboard];
 
 /// One value. `person` ones belong to an account, the others to the whole computer.
 struct Place { person: bool, key: &'static str, name: &'static str, to: u32 }
@@ -44,9 +44,7 @@ const TYPING: &[Place] = &[
 const SEARCH: &[Place] = &[person(r"Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1)];
 /// 1 is "required only" here too. Microsoft advises against 0.
 const EDGE: &[Place] = &[computer(r"SOFTWARE\Policies\Microsoft\Edge", "DiagnosticData", 1)];
-const WIDGETS_11: &[Place] = &[computer(r"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0)];
-const WIDGETS_10: &[Place] = &[computer(r"SOFTWARE\Policies\Microsoft\Windows\Windows Feeds", "EnableFeeds", 0)];
-const ALL: [&[Place]; 12] = [ADS, SPEECH, DIAGNOSTICS, OFFERS, SUGGESTIONS, ACTIVITY, CLIPBOARD, TYPING, SEARCH, EDGE, WIDGETS_11, WIDGETS_10];
+const ALL: [&[Place]; 10] = [ADS, SPEECH, DIAGNOSTICS, OFFERS, SUGGESTIONS, ACTIVITY, CLIPBOARD, TYPING, SEARCH, EDGE];
 
 /// An ordinary account's number, such as S-1-5-21-1-2-3-1001. Never a built-in one like the system's.
 pub fn is_account(sid: &str) -> bool {
@@ -72,17 +70,16 @@ impl Item {
         match self {
             Item::Ads => "ads", Item::Diagnostics => "diagnostics", Item::Offers => "offers", Item::Suggestions => "suggestions",
             Item::Activity => "activity", Item::Typing => "typing", Item::Search => "search", Item::Edge => "edge",
-            Item::Speech => "speech", Item::Clipboard => "clipboard", Item::Widgets => "widgets",
+            Item::Speech => "speech", Item::Clipboard => "clipboard",
         }
     }
     pub fn from_name(name: &str) -> Option<Item> { ITEMS.into_iter().find(|i| i.name() == name) }
 
-    fn places(self, os: &Os) -> &'static [Place] {
+    fn places(self) -> &'static [Place] {
         match self {
             Item::Ads => ADS, Item::Diagnostics => DIAGNOSTICS, Item::Offers => OFFERS, Item::Suggestions => SUGGESTIONS,
             Item::Activity => ACTIVITY, Item::Typing => TYPING, Item::Search => SEARCH, Item::Edge => EDGE,
             Item::Speech => SPEECH, Item::Clipboard => CLIPBOARD,
-            Item::Widgets => if os.build >= 22000 { WIDGETS_11 } else { WIDGETS_10 },
         }
     }
 
@@ -99,14 +96,14 @@ impl Item {
         if own { format!("{}@{sid}", self.name()) } else { self.name().into() }
     }
 
-    fn edits(self, os: &Os, sid: &str) -> Vec<Edit> {
-        self.places(os).iter().map(|p| Edit::Setting {
+    fn edits(self, sid: &str) -> Vec<Edit> {
+        self.places().iter().map(|p| Edit::Setting {
             key: if p.person { format!(r"{PEOPLE}\{sid}\{}", p.key) } else { p.key.into() }, name: p.name, to: Raw::number(p.to),
         }).collect()
     }
 
     /// Whether the box starts ticked. Someone may be using the others.
-    fn for_everyone(self) -> bool { !matches!(self, Item::Speech | Item::Clipboard | Item::Widgets) }
+    fn for_everyone(self) -> bool { !matches!(self, Item::Speech | Item::Clipboard) }
 
     fn title(self) -> &'static str {
         match self {
@@ -120,7 +117,6 @@ impl Item {
             Item::Edge => "Extra reports from the Edge browser",
             Item::Speech => "Online voice typing",
             Item::Clipboard => "Sharing what you copy between devices",
-            Item::Widgets => "The news and weather panel",
         }
     }
     fn why(self) -> &'static str {
@@ -135,7 +131,6 @@ impl Item {
             Item::Edge => "Edge can report the sites you visit. It still sends the basics it needs to work, even if you use Firefox.",
             Item::Speech => "Keep this if you talk to the computer instead of typing. Voice typing sends your voice to Microsoft.",
             Item::Clipboard => "Keep this if you copy on one device and paste on another.",
-            Item::Widgets => "Keep this if you like the panel that opens from the taskbar.",
         }
     }
 }
@@ -161,10 +156,10 @@ pub struct Quiet {
     pub problem: String,
 }
 
-fn state(item: Item, store: &dyn Store, record: &Record, os: &Os, sid: &str) -> Read<(State, &'static str)> {
+fn state(item: Item, store: &dyn Store, record: &Record, sid: &str) -> Read<(State, &'static str)> {
     let mut all_off = true;
     let mut rule = false;
-    for e in item.edits(os, sid) {
+    for e in item.edits(sid) {
         let Edit::Setting { key, name, to } = e else { continue };
         let now = store.get(&key, name)?;
         all_off &= now.as_ref() == Some(&to);
@@ -185,17 +180,23 @@ pub fn describe(store: &dyn Store, os: &Read<Os>, sid: &Read<String>) -> Quiet {
         let (os, sid) = (os.as_ref().map_err(String::clone)?, sid.as_ref().map_err(String::clone)?);
         let record = Record::load(store)?;
         Ok(ITEMS.into_iter().filter(|i| i.works_on(os)).map(|item| {
-            let (state, note) = state(item, store, &record, os, sid).unwrap_or((State::Unknown, "We couldn't check this, so we won't change it."));
+            let (state, note) = state(item, store, &record, sid).unwrap_or((State::Unknown, "We couldn't check this, so we won't change it."));
             Offer { item, title: item.title(), why: item.why(), state, ticked: state == State::Ready && item.for_everyone(), note, for_everyone: item.for_everyone() }
         }).collect())
     };
     let go = |page, text: &str| Step { text: text.into(), page: Some(page) };
     let mut by_hand = vec![];
     if os.as_ref().is_ok_and(|o| !Item::Activity.works_on(o)) {
-        by_hand.push(go(Page::ActivityHistory, "Open Activity history and turn off everything there. You can also clear the history, but that can't be undone."));
-        by_hand.push(go(Page::Clipboard, "Open Clipboard. Unless you copy on one device and paste on another, turn off sharing across devices."));
+        by_hand.push(go(Page::Privacy, "Open Privacy & security and look for Activity history. If it's there, turn off everything in it. Newer versions of Windows don't have it, and then there's nothing to do."));
+        by_hand.push(go(Page::Clipboard, "Open Clipboard. If sharing across devices is on and you don't copy on one device to paste on another, turn it off."));
     }
     by_hand.push(go(Page::Location, "Open Location and turn it off for apps that don't need to know where you are. Leave it on if you use Find my device."));
+    // Windows 11 guards this one, even from administrators, so only the person can change it.
+    by_hand.push(if os.as_ref().is_ok_and(|o| o.build < 22000) {
+        Step { text: "Don't want the news and weather panel? Right-click an empty part of the taskbar, choose News and interests, then Turn off.".into(), page: None }
+    } else {
+        go(Page::Taskbar, "Don't want the news and weather panel? Open Taskbar settings and turn off Widgets.")
+    });
     match read() {
         Ok(offers) => Quiet { offers, by_hand, problem: String::new() },
         Err(e) => Quiet { offers: vec![], by_hand, problem: format!("We couldn't check these settings, so we won't change them. Reason: {e}") },
@@ -259,7 +260,7 @@ pub fn change(store: &mut dyn Store, job: &Job, os: &Os) -> Outcome {
             // Someone who isn't signed in has no place for settings, and making one would confuse Windows.
             if !matches!(store.names(&format!(r"{PEOPLE}\{sid}")), Ok(Some(_))) { return Outcome::NotChanged; }
             let mut all_ok = true;
-            for item in items.iter().filter(|i| i.works_on(os)) { all_ok &= undo::apply(store, &item.record_name(sid), &item.edits(os, sid)).is_ok(); }
+            for item in items.iter().filter(|i| i.works_on(os)) { all_ok &= undo::apply(store, &item.record_name(sid), &item.edits(sid)).is_ok(); }
             if all_ok { Outcome::Done } else { Outcome::NotChanged }
         }
         Job::PutBack { items, sid } => put_back(store, &items.iter().map(|i| i.record_name(sid)).collect::<Vec<_>>()),
@@ -355,8 +356,8 @@ mod tests {
         let m = start();
         let home = describe(&m, &Ok(os(26200, "Core")), &Ok(SAM.into()));
         assert!(!home.offers.iter().any(|o| matches!(o.item, Item::Activity | Item::Clipboard)));
-        assert!(home.by_hand.iter().any(|s| s.page == Some(Page::ActivityHistory)));
-        assert!(!describe(&m, &Ok(pro()), &Ok(SAM.into())).by_hand.iter().any(|s| s.page == Some(Page::ActivityHistory)));
+        assert!(home.by_hand.iter().any(|s| s.page == Some(Page::Clipboard)));
+        assert!(!describe(&m, &Ok(pro()), &Ok(SAM.into())).by_hand.iter().any(|s| s.page == Some(Page::Clipboard)));
         let ticked: Vec<Item> = home.offers.iter().filter(|o| o.ticked).map(|o| o.item).collect();
         assert_eq!(ticked, [Item::Ads, Item::Diagnostics, Item::Offers, Item::Suggestions, Item::Typing, Item::Search, Item::Edge]);
         let broken = describe(&m, &Err("blocked".into()), &Ok(SAM.into()));

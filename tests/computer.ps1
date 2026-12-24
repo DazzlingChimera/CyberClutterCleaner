@@ -15,7 +15,7 @@ $keys = @('HKLM\SOFTWARE\Policies', 'HKCU\Software\Policies') + ('AdvertisingInf
 function Everything {
     # A missing key writes an error, which is fine.
     $ErrorActionPreference = 'Continue'
-    ($keys | ForEach-Object { "== $_"; & cmd /c "reg query `"$_`" /s 2>nul" }) -join "`n"
+    ($keys | ForEach-Object { "== $_"; & cmd /c "reg query `"$_`" /s 2>nul" }) -join "`n" -replace '(?m)^.*AdvertisingInfo\\SecurityApplied.*\n?', '' # Windows adds that one itself
 }
 # What Windows' own Settings page shows. Only Windows 11 has these pages in this form.
 function Switches($page) {
@@ -34,6 +34,13 @@ $client = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
 $ads = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo'
 New-Item -Force $ads | New-ItemProperty -Name Enabled -Value 1 -PropertyType DWord -Force | Out-Null
 
+# These machines come with a rule of their own for this. The app leaves such rules alone, so check that, then take it away.
+$reports = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection'
+if ((Get-ItemProperty $reports -ErrorAction SilentlyContinue).AllowTelemetry -ne $null) {
+    Check 'an existing rule is left alone' (State (Ask 'quiet') 'diagnostics') 'managed'
+    Remove-ItemProperty $reports AllowTelemetry
+}
+
 $before = Everything
 $q = Ask 'quiet'
 $q.offers | ForEach-Object { "      $($_.item): $($_.state) $($_.note)" }
@@ -44,10 +51,10 @@ Check 'turning it down' (& $report down ($can -join ',')) 'done'
 $q = Ask 'quiet'
 Check 'all of it is on record' (@($can | Where-Object { (State $q $_) -ne 'ours' }) -join ',') ''
 Check 'advertising number is off' (Get-ItemProperty $ads).Enabled 0
-Check 'Windows reports only what is required' (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection').AllowTelemetry 1
+Check 'Windows reports only what is required' (Get-ItemProperty $reports).AllowTelemetry 1
 if ($client) {
     'Settings after:'
-    foreach ($p in 'privacy-general', 'privacy-speechtyping', 'privacy-speech', 'privacy-feedback', 'privacy-activityhistory', 'clipboard') {
+    foreach ($p in 'privacy-general', 'privacy-speechtyping', 'privacy-speech', 'privacy-feedback', 'clipboard') {
         "  $p"
         $seen = @(Switches $p)
         $seen | ForEach-Object { "      $_" }

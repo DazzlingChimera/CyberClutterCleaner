@@ -183,22 +183,19 @@ pub fn apply(store: &mut dyn Store, item: &str, edits: &[Edit]) -> Read<()> {
 }
 
 /// Put these items back. Returns the names of settings left alone because someone changed them since.
+/// One that Windows won't let us put back stays in the record, and doesn't hold up the others.
 pub fn undo(store: &mut dyn Store, items: &[String]) -> Read<Vec<String>> {
     let mut record = Record::load(store)?;
     let mut left = vec![];
+    let mut stuck = String::new();
     let ours = |item: &String| items.contains(item);
+    if record.values.iter().any(|c| ours(&c.item) && !allowed(&c.key)) { return Err("the undo record is damaged".into()); }
 
-    for c in record.values.iter().filter(|c| ours(&c.item)) {
-        if !allowed(&c.key) { return Err("the undo record is damaged".into()); }
-        let now = store.get(&c.key, &c.name)?;
-        if now.as_ref() == Some(&c.after) {
-            match &c.before {
-                Some(raw) => store.set(&c.key, &c.name, raw)?,
-                None => store.delete(&c.key, &c.name)?,
-            }
-        } else if now != c.before { left.push(c.name.clone()); }
-    }
-    record.values.retain(|c| !ours(&c.item));
+    record.values.retain(|c| {
+        if !ours(&c.item) { return true; }
+        let result = put_back(store, c, &mut left);
+        result.map_err(|why| stuck = why).is_err()
+    });
 
     for (name, list) in record.lists.iter_mut() {
         let going: Vec<String> = list.entries.iter().filter(|(_, (i, _))| ours(i)).map(|(id, _)| id.clone()).collect();
@@ -224,7 +221,8 @@ pub fn undo(store: &mut dyn Store, items: &[String]) -> Read<Vec<String>> {
     let mut kept = vec![];
     for key in record.keys.iter().rev() {
         match store.names(key)? {
-            Some(inside) if inside.is_empty() => store.delete_empty_key(key)?,
+            // An empty key does nothing, so one that Windows wants to keep is no reason to stop.
+            Some(inside) if inside.is_empty() => { let _ = store.delete_empty_key(key); }
             Some(_) => kept.push(key.clone()),
             None => {}
         }
@@ -232,7 +230,19 @@ pub fn undo(store: &mut dyn Store, items: &[String]) -> Read<Vec<String>> {
     kept.reverse();
     record.keys = kept;
     record.save(store)?;
-    Ok(left)
+    if stuck.is_empty() { Ok(left) } else { Err(stuck) }
+}
+
+fn put_back(store: &mut dyn Store, c: &Changed, left: &mut Vec<String>) -> Read<()> {
+    let now = store.get(&c.key, &c.name)?;
+    if now.as_ref() == Some(&c.after) {
+        return match &c.before {
+            Some(raw) => store.set(&c.key, &c.name, raw),
+            None => store.delete(&c.key, &c.name),
+        };
+    }
+    if now != c.before { left.push(c.name.clone()); }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -242,7 +252,7 @@ pub mod tests {
 
     /// Works like the registry. `fail_at` makes one write fail, `die_at` makes that and all later ones fail.
     #[derive(Clone, Default)]
-    pub struct Memory { pub keys: BTreeMap<String, BTreeMap<String, Raw>>, writes: usize, fail_at: Option<usize>, die_at: Option<usize> }
+    pub struct Memory { pub keys: BTreeMap<String, BTreeMap<String, Raw>>, writes: usize, fail_at: Option<usize>, die_at: Option<usize>, pub locked: String }
 
     impl Memory {
         fn write(&mut self) -> Read<()> {
@@ -270,16 +280,19 @@ pub mod tests {
         }
         fn set(&mut self, key: &str, name: &str, v: &Raw) -> Read<()> {
             self.write()?;
+            if key == self.locked { return Err("locked".into()); }
             self.keys.get_mut(key).ok_or("no key")?.insert(name.into(), v.clone());
             Ok(())
         }
         fn delete(&mut self, key: &str, name: &str) -> Read<()> {
             self.write()?;
+            if key == self.locked { return Err("locked".into()); }
             if let Some(k) = self.keys.get_mut(key) { k.remove(name); }
             Ok(())
         }
         fn delete_empty_key(&mut self, key: &str) -> Read<()> {
             self.write()?;
+            if key == self.locked { return Err("locked".into()); }
             if self.names(key)?.is_some_and(|n| n.is_empty()) { self.keys.remove(key); }
             Ok(())
         }
@@ -344,6 +357,28 @@ pub mod tests {
                 assert_eq!(m.keys, start.keys, "died at {n}");
             }
         }
+    }
+
+    /// Windows guards a few places even from administrators. Seen on Windows 11 with the setting for widgets.
+    #[test]
+    fn a_place_windows_guards_does_not_hold_up_the_rest() {
+        let mut m = Memory { locked: under("DNSOverHTTPS"), ..empty() };
+        assert!(apply(&mut m, "dns", &dns()).is_err());
+        assert!(Record::load(&m).unwrap().items().is_empty());
+        apply(&mut m, "one", &addon("one@x")).unwrap();
+        assert!(undo(&mut m, &names(&["one"])).unwrap().is_empty());
+        assert!(m.names(OURS).unwrap().is_none() && m.keys.values().all(|k| k.is_empty()));
+
+        // It becomes guarded after we changed it.
+        let mut m = empty();
+        apply(&mut m, "dns", &dns()).unwrap();
+        apply(&mut m, "one", &addon("one@x")).unwrap();
+        m.locked = under("DNSOverHTTPS");
+        assert!(undo(&mut m, &names(&["dns", "one"])).is_err());
+        assert_eq!(Record::load(&m).unwrap().items(), ["dns"]);
+        m.locked.clear();
+        undo(&mut m, &names(&["dns"])).unwrap();
+        assert_eq!(m.keys, empty().keys);
     }
 
     #[test]

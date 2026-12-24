@@ -71,7 +71,7 @@ Four questions about the person's email (devices, recovery phone, forwarding and
 - Asks "Did you mean to have this?" about remote-control programs, powerful add-ons, and websites allowed to send alerts. The websites come from the settings files of Chrome, Edge and Brave. Firefox's list isn't read.
 - Turns on the firewall if asked. Undo doesn't turn it off again.
 - Turns down what Windows collects. The settings are listed in `core/src/quiet.rs`. Rules that were already there are left alone.
-- Windows Home gets steps for activity history and clipboard sharing, because Microsoft doesn't list Home for those two rules.
+- Windows Home gets steps for activity history and clipboard sharing, because Microsoft doesn't list Home for those two rules. Everyone gets a step for the widgets panel, because Windows 11 stops other programs from changing it, even with administrator rights.
 
 Not yet confirmed by a person on Windows Home, Windows 10 or a standard account.
 
