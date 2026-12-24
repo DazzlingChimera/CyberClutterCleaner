@@ -60,6 +60,10 @@ jobs:
         if: always()
         shell: powershell
         run: python tests/passwords.py
+      - name: Turn down tracking, find alerts and put everything back
+        if: always()
+        shell: powershell
+        run: ./tests/computer.ps1
       - name: Open each settings page
         if: always()
         shell: powershell

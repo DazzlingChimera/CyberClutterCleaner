@@ -231,6 +231,7 @@ async function save() {
   working("Making your list", "We're asking each site where its change-password page is. This can take a minute.");
   let name;
   try { name = await call("todo_save", { sites }); } catch (e) { drawDeleted.again(); return say(String(e)); }
+  done.add("passwords");
   next("Open the list", () => call("todo_open").catch((e) => say(String(e))));
   draw("Your list is on the desktop", "It's called " + name + ". It works without this app and has no passwords in it.",
     () => drawDeleted.again(), ["next", "back", "close"],
@@ -238,7 +239,5 @@ async function save() {
       step("Open the list and start with your email. Do a few at a time."),
       step("Let Bitwarden make each new password. You never have to remember them."),
       step("Keep the passwords in your old browser until everything on the list is ticked. The last item says how to remove them."),
-    ])));
+    ]), plainButton("Next: protect your big accounts", openAccounts)));
 }
-
-$("passwords").onclick = openBitwarden;

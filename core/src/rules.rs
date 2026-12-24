@@ -315,6 +315,21 @@ fn remote_control(f: &Facts) -> Finding {
     finding(id, Good, "We didn't find any common remote-control programs", why, "")
 }
 
+/// Websites that may send notifications, with the browser they belong to.
+pub fn alerts(sites: &Read<Vec<(String, &'static str)>>) -> Finding {
+    let id = "alerts";
+    let why = "Alerts from websites pop up in the corner of the screen. Scammers use them for fake virus warnings.";
+    let mut x = match sites {
+        Err(e) => unknown(id, "which websites can send you alerts", e),
+        Ok(s) if s.is_empty() => finding(id, Good, "No website can send you alerts through Chrome, Edge or Brave", why, ""),
+        Ok(s) => Finding { items: s.iter().map(|(site, browser)| format!("{site} (in {browser})")).collect(), ..finding(id, Attention,
+            &if s.len() == 1 { "1 website can send you alerts".to_string() } else { format!("{} websites can send you alerts", s.len()) },
+            why, "They keep coming even after you move to Firefox.") },
+    };
+    x.steps = steps::for_alerts(sites);
+    x
+}
+
 /// Findings in the order they should be dealt with.
 pub fn evaluate(f: &Facts, today: Day) -> Vec<Finding> {
     let mut all = vec![
@@ -474,6 +489,16 @@ mod tests {
         let x = get(&f, "extensions");
         assert_eq!(x.items, ["Dark Mode (in Chrome and Edge)", "uBlock Origin (in Chrome)"]);
         assert!(x.title.starts_with("2 "));
+    }
+
+    #[test]
+    fn alerts_name_the_site_and_give_steps_for_its_browser() {
+        let x = alerts(&Ok(vec![("prize.example".into(), "Edge")]));
+        assert!(x.status == Attention && x.items == ["prize.example (in Edge)"] && x.steps[0].page == Some(steps::Page::Edge));
+        assert!(x.steps.iter().all(|s| s.page != Some(steps::Page::Chrome)));
+        assert_eq!(alerts(&Ok(vec![])).status, Good);
+        let x = alerts(&Err("blocked".into()));
+        assert!(x.status == Unknown && x.detail == "blocked" && !x.steps.is_empty());
     }
 
     #[test]

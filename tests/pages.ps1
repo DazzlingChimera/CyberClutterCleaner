@@ -21,6 +21,7 @@ $pages = [ordered]@{
     browsers = 'Set defaults for applications|Set a default'; bitlocker = '\[BitLocker Drive Encryption\]'
     prompts = '\[User Account Control Settings\]'; security = '\[Windows Security\]'
     edge = '\] msedge$'; firefoxpasswords = '\[Passwords.*Firefox'
+    location = 'Location services|Location for this device'; activityhistory = 'Activity history'; clipboard = 'Clipboard history'
     bitwardensignup = '\[.*Bitwarden.*Firefox'; bitwardentwostep = '\[Bitwarden Web'; bitwardenimport = '\[Bitwarden Web'
 }
 # These browsers have never been opened here, and would show a welcome window first.

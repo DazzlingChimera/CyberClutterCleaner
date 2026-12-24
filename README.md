@@ -2,7 +2,7 @@
 
 A run-once Windows program that helps people who aren't technical get safer online.
 
-It has three parts so far: the **quick check**, the **Firefox setup** and the **password move**.
+It has five parts: the **quick check**, the **Firefox setup**, the **password move**, the **big accounts** and **protecting the computer**. Then it finishes with an emergency card and removes itself.
 
 ## Quick check
 
@@ -62,6 +62,23 @@ What happens to the passwords:
 
 The tests use made-up passwords only. They record everything the app sends, then search the computer for any password left in a file.
 
+## Big accounts
+
+Four questions about the person's email (devices, recovery phone, forwarding and filters, connected apps), then a new password and two-step login, then their bank and other big accounts. The app only opens the pages. It can't see any account, so it never says that one is safe.
+
+## Protecting the computer
+
+- Asks "Did you mean to have this?" about remote-control programs, powerful add-ons, and websites allowed to send alerts. The websites come from the settings files of Chrome, Edge and Brave. Firefox's list isn't read.
+- Turns on the firewall if asked. Undo doesn't turn it off again.
+- Turns down what Windows collects. The settings are listed in `core/src/quiet.rs`. Rules that were already there are left alone.
+- Windows Home gets steps for activity history and clipboard sharing, because Microsoft doesn't list Home for those two rules.
+
+Not yet confirmed by a person on Windows Home, Windows 10 or a standard account.
+
+## Finishing
+
+"Undo everything" puts back every setting this app changed, now or from a fresh copy later. "Remove this app" waits for the program to close, then deletes it and its temporary files. A copy on a USB stick is kept. The to-do list, the emergency card and the undo record stay.
+
 ## Layout
 
 - `core/src/windows.rs`: reads facts from Windows. A Mac version would add one more file like it.
@@ -69,6 +86,9 @@ The tests use made-up passwords only. They record everything the app sends, then
 - `core/src/steps.rs`: the instructions behind each "Show me how" button, and the only pages the app may open.
 - `core/src/firefox.rs`: what the Firefox setup offers, and the settings behind each part.
 - `core/src/undo.rs`: makes changes so that they can be put back exactly.
+- `core/src/quiet.rs`: what Windows collects, and the setting behind each part.
+- `core/src/card.rs`: the emergency card.
+- `core/src/windows_leaving.rs`: removes the app.
 - `core/src/windows_setup.rs`: the only file that changes settings. The app starts itself again with administrator rights for this, and that copy accepts only a short list of named jobs.
 - `core/src/passwords.rs`: reads a password file and decides which sites need a new password.
 - `core/src/moving.rs`: remembers which files were chosen, so the screens can't name a file to delete.

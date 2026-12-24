@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Emergency card</title>
+<style>
+* { box-sizing: border-box; }
+body { max-width: 760px; margin: 0 auto; padding: 32px 24px 56px; color: #14272e; background: #fff; font: 17px/1.45 "Segoe UI", sans-serif; }
+h1 { margin: 0 0 4px; font-size: 32px; line-height: 1.2; }
+h2 { margin: 22px 0 4px; padding-top: 12px; border-top: 2px solid #123c4a; font-size: 20px; }
+p { margin: 0 0 8px; }
+ol, ul { margin: 0; padding-left: 24px; }
+li { padding: 2px 0; }
+.lines { display: grid; gap: 14px; margin: 18px 0 0; }
+.lines div { display: flex; gap: 10px; align-items: end; font-weight: 700; }
+.lines div::after { content: ""; flex: 1; height: 26px; border-bottom: 1.5px solid #14272e; }
+button { min-height: 46px; margin: 12px 0 4px; padding: 8px 20px; border: 2px solid #123c4a; border-radius: 6px; background: #123c4a; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+:focus-visible { outline: 3px solid #2f8fd6; outline-offset: 3px; }
+@media print {
+  @page { margin: 11mm; }
+  button, .screen { display: none; }
+  body { max-width: none; padding: 0; font-size: 10.5pt; line-height: 1.3; }
+  h1 { font-size: 18pt; }
+  h2 { margin: 7px 0 2px; padding-top: 5px; font-size: 12pt; }
+  li { padding: 0; }
+  .lines { margin-top: 8px; }
+  section { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<h1>Emergency card</h1>
+<p class="screen">Print this, fill in the lines by hand, and keep it by the computer.</p>
+<button type="button" id="print">Print this card</button>
+<div class="lines">
+<div>My bank, from the back of my card:</div>
+<div>Someone I trust to help:</div>
+</div>
+<p style="margin-top: 14px">Don't write passwords on this card.</p>
+
+<section>
+<h2>Someone calls about my computer or my bank account</h2>
+<ol>
+<li>Hang up. Microsoft, Apple and your bank don't call to say your computer has a virus or your money must be moved.</li>
+<li>Call your bank yourself, on the number above. Never use a number the caller or a pop-up gives you.</li>
+</ol>
+</section>
+
+<section>
+<h2>I let someone control my computer</h2>
+<ol>
+<li>Turn off the Wi-Fi or unplug the internet cable. If you can't, hold the power button until the computer goes off.</li>
+<li>From a phone, call your bank.</li>
+<li>From a different device, change your email password first, then your bank's.</li>
+<li>Ask the person above to help you remove the program and run a virus scan before you use the computer again.</li>
+</ol>
+</section>
+
+<section>
+<h2>I clicked a bad link, or typed my password on a fake site</h2>
+<ol>
+<li>Close the page. If you typed nothing and opened no file, you're most likely fine.</li>
+<li>If you typed a password, go to the real site yourself and change it there, and anywhere else you used it.</li>
+<li>If you gave a card number, call your bank.</li>
+<li>If you opened a file, open Windows Security, choose Virus &amp; threat protection, and run a scan.</li>
+</ol>
+</section>
+
+<section>
+<h2>I sent money or a gift card number</h2>
+<p>Call your bank, the payment app or the gift card company right away and ask for the money back. Minutes matter. In the United States, report it at ReportFraud.ftc.gov. If you gave your Social Security number, go to IdentityTheft.gov.</p>
+</section>
+
+<section>
+<h2>Firefox won't open a website</h2>
+<ul>
+<li>If the page says "We're having trouble finding that site", check the address for spelling mistakes. It may be blocked because it's a known scam.</li>
+<li>If you're sure it's real, press "Always continue for this site".</li>
+<li>If a real site looks broken, click the uBlock Origin shield at the top right (it may be behind the puzzle piece), then the big power button.</li>
+</ul>
+</section>
+
+<section>
+<h2>Undo what Cyber Clutter Cleaner changed</h2>
+<ul>
+<li>Get the app again from the person who gave it to you, open it, and choose Undo everything.</li>
+<li>To do it by hand in Firefox, open Settings and search for DNS to turn off scam-site blocking. To remove an add-on, click the puzzle piece, then Manage extensions.</li>
+<li>"Managed by your organization" in Firefox, Edge or Windows Settings comes from this app. Nobody is watching you.</li>
+</ul>
+</section>
+<script>document.getElementById("print").onclick = () => print();</script>
+</body>
+</html>

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
 use std::collections::BTreeMap;
 
-/// The only place this app ever changes settings.
+/// Where the Firefox settings go. Windows' own privacy settings are listed in `quiet`, and nothing else is ever changed.
 pub const POLICY: &str = r"SOFTWARE\Policies\Mozilla\Firefox";
 pub const OURS: &str = r"SOFTWARE\CyberClutterCleaner";
 const RECORD: &str = "Undo";
@@ -66,6 +66,17 @@ pub enum Edit {
     Value { key: &'static str, name: String, to: Raw },
     /// One entry in a JSON value that may also hold other people's entries.
     Entry { list: &'static str, id: &'static str, to: Json },
+    /// A Windows setting, by its full place. Unlike the others, it may replace what's there,
+    /// unless that's a rule someone else made.
+    Setting { key: String, name: &'static str, to: Raw },
+}
+
+/// The part of the registry that holds everyone's own settings, each under their account's number.
+pub const PEOPLE: &str = "HKEY_USERS";
+
+/// The record is ours, but never follow it anywhere else.
+fn allowed(key: &str) -> bool {
+    key == POLICY || key.starts_with(&format!(r"{POLICY}\")) || crate::quiet::is_place(key)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -127,6 +138,13 @@ pub fn apply(store: &mut dyn Store, item: &str, edits: &[Edit]) -> Read<()> {
                 record.values.push(Changed { item: item.into(), key: key.clone(), name: name.clone(), before: None, after: to.clone() });
                 writes.push((key, name.clone(), to.clone()));
             }
+            Edit::Setting { key, name, to } => {
+                let before = store.get(key, name)?;
+                if before.as_ref() == Some(to) { continue; }
+                if before.is_some() && crate::quiet::is_rule(key) { return Err(format!("{name} is already set by someone else")); }
+                record.values.push(Changed { item: item.into(), key: key.clone(), name: name.to_string(), before, after: to.clone() });
+                writes.push((key.clone(), name.to_string(), to.clone()));
+            }
             Edit::Entry { list, id, to } => {
                 let now = store.get(POLICY, list)?;
                 let mut all = now.as_ref().map_or(Ok(Map::new()), Raw::as_object)?;
@@ -171,8 +189,7 @@ pub fn undo(store: &mut dyn Store, items: &[String]) -> Read<Vec<String>> {
     let ours = |item: &String| items.contains(item);
 
     for c in record.values.iter().filter(|c| ours(&c.item)) {
-        // The record is ours, but never follow it anywhere else.
-        if c.key != POLICY && !c.key.starts_with(&format!(r"{POLICY}\")) { return Err("the undo record is damaged".into()); }
+        if !allowed(&c.key) { return Err("the undo record is damaged".into()); }
         let now = store.get(&c.key, &c.name)?;
         if now.as_ref() == Some(&c.after) {
             match &c.before {

@@ -5,6 +5,7 @@ use windows::core::{GUID, PWSTR};
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::UI::Shell::{SHGetKnownFolderPath, KF_FLAG_DEFAULT};
 use winreg::enums::*;
 use winreg::RegKey;
@@ -70,5 +71,14 @@ pub fn known_folder(id: &GUID) -> Read<PathBuf> {
         let text = p.to_string();
         CoTaskMemFree(Some(p.0 as _));
         text.map(PathBuf::from).map_err(say)
+    }
+}
+
+/// Windows' own folder, asked from Windows and not from settings another program could change.
+pub fn system_folder() -> Read<PathBuf> {
+    let mut buffer = [0u16; 260];
+    match unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize {
+        n if n > 0 && n < buffer.len() => Ok(String::from_utf16_lossy(&buffer[..n]).into()),
+        _ => Err("Windows' folder wasn't found".into()),
     }
 }

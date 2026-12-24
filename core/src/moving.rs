@@ -108,7 +108,7 @@ impl Moving {
         let rows: Vec<_> = sites.into_iter().zip(links).collect();
         let (path, id) = match &self.page {
             Some(p) => p.clone(),
-            None => (new_page(&system::desktop()?)?, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())),
+            None => (new_page(&system::desktop()?, "Password to-do list")?, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())),
         };
         std::fs::write(&path, todo::page(&rows, id)).map_err(|e| format!("The page couldn't be saved on your desktop ({:?}).", e.kind()))?;
         let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
@@ -118,16 +118,16 @@ impl Moving {
 
     pub fn open_page(&self) -> Read<()> { system::open_file(&self.page.as_ref().ok_or("Save the page first.")?.0) }
 
+    /// Whether a password file we know about is still on the computer.
+    pub fn still_there(&self) -> bool { self.files.iter().any(|f| f.file.exists()) }
+
     /// Whether to stop the app from closing, because a password file is still there. Only once.
-    pub fn hold(&mut self) -> bool {
-        let there = self.files.iter().any(|f| f.file.exists());
-        there && !std::mem::replace(&mut self.warned, true)
-    }
+    pub fn hold(&mut self) -> bool { self.still_there() && !std::mem::replace(&mut self.warned, true) }
 }
 
 /// A list from an earlier time stays as it is.
-fn new_page(desktop: &Path) -> Read<PathBuf> {
-    (1..100).map(|n| desktop.join(if n == 1 { "Password to-do list.html".into() } else { format!("Password to-do list ({n}).html") }))
+pub fn new_page(desktop: &Path, name: &str) -> Read<PathBuf> {
+    (1..100).map(|n| desktop.join(if n == 1 { format!("{name}.html") } else { format!("{name} ({n}).html") }))
         .find(|p| p.try_exists().is_ok_and(|there| !there)).ok_or("Your desktop couldn't be reached.".into())
 }
 
@@ -158,9 +158,9 @@ mod tests {
         assert!(gone.others.len() == 1 && d.join("c.csv").exists() && !d.join("a.csv").exists() && !m.hold());
         m.delete_others().unwrap();
         assert!(std::fs::read_dir(&d).unwrap().next().is_none());
-        assert_eq!(new_page(&d).unwrap(), d.join("Password to-do list.html"));
+        assert_eq!(new_page(&d, "Password to-do list").unwrap(), d.join("Password to-do list.html"));
         std::fs::write(d.join("Password to-do list.html"), "").unwrap();
-        assert_eq!(new_page(&d).unwrap(), d.join("Password to-do list (2).html"));
+        assert_eq!(new_page(&d, "Password to-do list").unwrap(), d.join("Password to-do list (2).html"));
         std::fs::remove_dir_all(d).unwrap();
     }
 }

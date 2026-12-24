@@ -1,7 +1,7 @@
 "use strict";
 const call = window.__TAURI__.core.invoke;
 const $ = (id) => document.getElementById(id);
-let last = [];
+let last = [], first = null;
 
 const LOOKING_AT = [
   "Which browser you use, and its add-ons",
@@ -34,6 +34,25 @@ const PAGE_BUTTONS = {
   edge: "Open Edge",
   firefoxpasswords: "Open Firefox's passwords",
   onedrivesite: "Open OneDrive online",
+  googledevices: "Open your Google devices",
+  googlephone: "Open recovery phone",
+  googleemail: "Open recovery email",
+  gmailforwarding: "Open Gmail forwarding",
+  gmailfilters: "Open Gmail filters",
+  googleapps: "Open connected apps",
+  googlepassword: "Open Google password",
+  googletwostep: "Open Google's 2-Step Verification",
+  microsoftactivity: "Open Microsoft security",
+  microsoftdevices: "Open your Microsoft devices",
+  microsoftsignin: "Open how you sign in",
+  outlookforwarding: "Open Outlook forwarding",
+  outlookrules: "Open Outlook rules",
+  microsoftapps: "Open connected apps",
+  microsoftpassword: "Open Microsoft password",
+  apple: "Open Apple's account page",
+  location: "Open Location",
+  activityhistory: "Open Activity history",
+  clipboard: "Open Clipboard",
 };
 const SYMBOL = { attention: "!", unknown: "?", good: "✓" };
 
@@ -125,8 +144,8 @@ function show(findings) {
   $("headline").textContent = todo.length ? things(todo.length) + " to sort out"
     : unsure.length ? "Nothing to fix in what we could check" : "Everything we checked looks good";
   $("summary").textContent = todo.length
-    ? "Nothing has been changed. Press Show me how beside each one, then Check again when you're done."
-    : "Nothing has been changed.";
+    ? "Work through the steps on the right, in order. They sort out most of these."
+    : "The steps on the right still help you stay safe.";
   $("counts").replaceChildren(...[
     ["attention", todo.length, "to sort out"], ["unknown", unsure.length, "we couldn't check"], ["good", good.length, "already good"],
   ].filter((c) => c[1]).map(([s, n, words]) => {
@@ -136,7 +155,7 @@ function show(findings) {
   }));
   $("counts").hidden = false;
 
-  const parts = [];
+  const parts = [menu()];
   if (todo.length) parts.push(section("To sort out, most important first", todo));
   if (unsure.length) parts.push(section("We couldn't check", unsure));
   if (good.length) {
@@ -169,10 +188,11 @@ async function check() {
   say("");
   showLooking(true);
   try {
-    show(await call("quick_check"));
+    const found = await call("quick_check");
+    first ??= found;
+    show(found);
     buttons("check", "copy", "close");
-    offerFirefox(true);
-    $("passwords").hidden = false;
+    $("check").className = "quiet";
   } catch (e) {
     $("headline").textContent = "The check couldn't finish";
     $("summary").textContent = "Nothing has been changed. Close other programs, then check again.";
@@ -196,8 +216,3 @@ $("close").onclick = async () => { if (await call("close")) fileStillHere(); };
 $("copy").onclick = () => navigator.clipboard.writeText(asText()).then(
   () => say("Copied. You can paste it into a message."), () => say("Copying didn't work. Try again."));
 
-function start() {
-  $("headline").textContent = "Let's look at how safe this computer is";
-  $("summary").textContent = "This takes about 15 seconds. It only looks. It won't change anything or send your results anywhere.";
-  showLooking(false);
-}

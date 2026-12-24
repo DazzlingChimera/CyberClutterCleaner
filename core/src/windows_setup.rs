@@ -1,18 +1,22 @@
-//! Setting up Firefox on Windows. The only file that changes settings on the computer.
+//! Setting up Firefox, turning down Windows' tracking and turning on the firewall. The only file that changes settings on the computer.
 use crate::browsers;
 use crate::facts::Read;
 use crate::firefox::*;
-use crate::undo::{Raw, Store, POLICY};
+use crate::quiet::{self, Quiet};
+use crate::undo::{Raw, Store, PEOPLE, POLICY};
 use crate::windows_common::*;
 use std::collections::BTreeSet;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use windows::core::{w, HSTRING, PCWSTR};
+use windows::core::{w, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
+use windows::Win32::NetworkManagement::WindowsFirewall::*;
+use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
 use windows::Win32::Security::Cryptography::*;
 use windows::Win32::Security::WinTrust::*;
-use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
+use windows::Win32::System::Com::*;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Shell::*;
 use winreg::enums::*;
@@ -20,8 +24,17 @@ use winreg::{RegKey, RegValue};
 
 const NO_WINDOW: u32 = 0x0800_0000;
 
-/// One half of the registry: the whole computer's, or this person's.
+/// One half of the registry: the whole computer's, or this person's. Keys that start with `PEOPLE` lead to
+/// everyone's own settings from either one.
 struct Registry(RegKey);
+
+/// The root a key is under, and the rest of the key.
+fn split<'a>(root: &RegKey, key: &'a str) -> (RegKey, &'a str) {
+    match key.strip_prefix(PEOPLE) {
+        Some(rest) => (RegKey::predef(HKEY_USERS), rest.trim_start_matches('\\')),
+        None => (RegKey::predef(root.raw_handle()), key),
+    }
+}
 
 fn whole_computer() -> Registry { Registry(RegKey::predef(HKEY_LOCAL_MACHINE)) }
 fn this_person() -> Registry { Registry(RegKey::predef(HKEY_CURRENT_USER)) }
@@ -33,7 +46,8 @@ fn kind(n: u32) -> Read<RegType> {
 
 impl Registry {
     fn open(&self, key: &str, access: u32) -> Read<Option<RegKey>> {
-        match self.0.open_subkey_with_flags(key, access | KEY_WOW64_64KEY) {
+        let (root, key) = split(&self.0, key);
+        match root.open_subkey_with_flags(key, access | KEY_WOW64_64KEY) {
             Ok(k) => Ok(Some(k)),
             Err(e) if missing(&e) => Ok(None),
             Err(e) => Err(say(e)),
@@ -58,7 +72,8 @@ impl Store for Registry {
         Ok(Some(all))
     }
     fn create(&mut self, key: &str) -> Read<()> {
-        self.0.create_subkey_with_flags(key, KEY_WRITE | KEY_WOW64_64KEY).map(|_| ()).map_err(say)
+        let (root, key) = split(&self.0, key);
+        root.create_subkey_with_flags(key, KEY_WRITE | KEY_WOW64_64KEY).map(|_| ()).map_err(say)
     }
     fn set(&mut self, key: &str, name: &str, value: &Raw) -> Read<()> {
         let k = self.open(key, KEY_WRITE)?.ok_or("the place for this setting is gone")?;
@@ -74,7 +89,8 @@ impl Store for Registry {
     fn delete_empty_key(&mut self, key: &str) -> Read<()> {
         // Windows deletes a key together with its values, so look first.
         if self.names(key)?.is_none_or(|n| !n.is_empty()) { return Ok(()); }
-        self.0.delete_subkey_with_flags(key, KEY_WOW64_64KEY).map_err(say)
+        let (root, key) = split(&self.0, key);
+        root.delete_subkey_with_flags(key, KEY_WOW64_64KEY).map_err(say)
     }
 }
 
@@ -165,7 +181,7 @@ pub fn turn_on(items: Vec<Item>) -> Read<()> {
     // Look again, in case something changed since the screen was drawn.
     let items: Vec<Item> = items.into_iter().filter(|i| now.offers.iter().any(|o| o.item == *i && o.state == State::Ready)).collect();
     if items.is_empty() { return Err("There was nothing to change.".into()); }
-    as_admin(&Job::SetUp { install: now.firefox == FirefoxState::Missing, items })
+    as_admin(&Job::SetUp { install: now.firefox == FirefoxState::Missing, items }.to_args())
 }
 
 /// Undo these. Firefox has to be closed if an add-on goes away.
@@ -173,8 +189,13 @@ pub fn turn_off(items: Vec<Item>) -> Read<()> {
     let have = ours(&whole_computer())?;
     let items: Vec<Item> = items.into_iter().filter(|i| have.iter().any(|h| h == i.name())).collect();
     if items.is_empty() { return Err("There was nothing to undo.".into()); }
+    undo_as_admin(&items, &Job::Undo(items.clone()).to_args())
+}
+
+/// Undo with Firefox closed, then take away the add-ons among `items`.
+fn undo_as_admin(items: &[Item], args: &str) -> Read<()> {
     if firefox_running()? { return Err("Firefox is open. Close all its windows, then press the button again.".into()); }
-    let result = as_admin(&Job::Undo(items.clone()));
+    let result = as_admin(args);
     let still = ours(&whole_computer())?;
     for id in items.iter().filter(|i| !still.iter().any(|s| s == i.name())).filter_map(|i| i.addon_id()) {
         for root in firefox_roots()? {
@@ -194,9 +215,71 @@ pub fn open_firefox(address: Option<&str>) -> Read<()> {
     firefox.spawn().map(|_| ()).map_err(|e| format!("Firefox couldn't be opened ({e})."))
 }
 
-fn as_admin(job: &Job) -> Read<()> {
+/// The number Windows knows this person's account by.
+fn my_sid() -> Read<String> {
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).map_err(say)?;
+        // Room for the longest possible answer, lined up the way Windows wants it.
+        let mut buffer = [0u64; 32];
+        let mut size = 0;
+        let got = GetTokenInformation(token, TokenUser, Some(buffer.as_mut_ptr() as _), std::mem::size_of_val(&buffer) as u32, &mut size);
+        let _ = CloseHandle(token);
+        got.map_err(say)?;
+        let mut text = PWSTR::null();
+        ConvertSidToStringSidW((*(buffer.as_ptr() as *const TOKEN_USER)).User.Sid, &mut text).map_err(say)?;
+        let sid = text.to_string().map_err(say);
+        let _ = LocalFree(Some(HLOCAL(text.0 as _)));
+        sid
+    }
+}
+
+pub fn quiet() -> Quiet { quiet::describe(&whole_computer(), &crate::system::os(), &my_sid()) }
+
+/// Turn these down. Windows asks the person for permission first.
+pub fn turn_down(items: Vec<quiet::Item>) -> Read<()> {
+    let now = quiet();
+    let items: Vec<_> = items.into_iter().filter(|i| now.offers.iter().any(|o| o.item == *i && o.state == State::Ready)).collect();
+    if items.is_empty() { return Err("There was nothing to change.".into()); }
+    as_admin(&quiet::Job::TurnDown { items, sid: my_sid()? }.to_args())
+}
+
+pub fn put_back(items: Vec<quiet::Item>) -> Read<()> {
+    if items.is_empty() { return Err("There was nothing to undo.".into()); }
+    as_admin(&quiet::Job::PutBack { items, sid: my_sid()? }.to_args())
+}
+
+/// Everything this app ever changed for this person or the whole computer.
+pub fn put_everything_back() -> Read<()> {
+    let sid = my_sid()?;
+    let names = quiet::undoable(&whole_computer(), &sid)?;
+    if names.is_empty() { return Err("There was nothing to undo.".into()); }
+    let firefox: Vec<Item> = names.iter().filter_map(|n| Item::from_name(n)).collect();
+    let args = quiet::Job::PutEverythingBack { sid }.to_args();
+    if firefox.is_empty() { as_admin(&args) } else { undo_as_admin(&firefox, &args) }
+}
+
+pub fn switched_on() -> Read<Vec<&'static str>> { quiet::switched_on(&whole_computer(), &my_sid()?) }
+
+/// Turn on Windows' firewall for every kind of network. Undo doesn't turn it off again.
+pub fn turn_on_firewall() -> Read<()> { as_admin(&quiet::Job::Firewall.to_args()) }
+
+fn firewall_on() -> Read<()> {
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().map_err(say)?;
+        let policy: INetFwPolicy2 = CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER).map_err(say)?;
+        for profile in [NET_FW_PROFILE2_DOMAIN, NET_FW_PROFILE2_PRIVATE, NET_FW_PROFILE2_PUBLIC] {
+            policy.put_FirewallEnabled(profile, VARIANT_TRUE).map_err(say)?;
+            // A workplace's rule can win without saying so.
+            if !policy.get_FirewallEnabled(profile).map_err(say)?.as_bool() { return Err("something else keeps it off".into()); }
+        }
+    }
+    Ok(())
+}
+
+fn as_admin(args: &str) -> Read<()> {
     let me = HSTRING::from(std::env::current_exe().map_err(say)?.as_os_str());
-    let args = HSTRING::from(job.to_args());
+    let args = HSTRING::from(args);
     let mut info = SHELLEXECUTEINFOW {
         cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
         fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
@@ -224,20 +307,16 @@ fn as_admin(job: &Job) -> Read<()> {
 
 /// What runs with administrator rights. It draws nothing and answers with a number.
 pub fn admin(args: &[String]) -> u32 {
+    match quiet::Job::from_args(args) {
+        Some(quiet::Job::Firewall) => return if firewall_on().is_ok() { Outcome::Done } else { Outcome::FirewallOff } as u32,
+        Some(job) => return crate::system::os().map_or(Outcome::NotChanged, |os| quiet::change(&mut whole_computer(), &job, &os)) as u32,
+        None => {}
+    }
     let Some(job) = Job::from_args(args) else { return Outcome::Refused as u32 };
     if let Job::SetUp { install: true, .. } = &job {
         if let Err(o) = install() { return o as u32; }
     }
     change(&mut whole_computer(), &job) as u32
-}
-
-/// Windows' own folder, asked from Windows and not from settings another program could change.
-fn system_folder() -> Read<PathBuf> {
-    let mut buffer = [0u16; 260];
-    match unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize {
-        n if n > 0 && n < buffer.len() => Ok(String::from_utf16_lossy(&buffer[..n]).into()),
-        _ => Err("Windows' folder wasn't found".into()),
-    }
 }
 
 fn install() -> Result<(), Outcome> {
