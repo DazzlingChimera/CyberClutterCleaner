@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub enum Page {
     Updates, Security, Privacy, Bitlocker, Prompts, Programs, Browsers,
     RecoveryKeys, WindowsDownload, FirefoxDownload, Bitwarden,
+    Firefox, FirefoxImport, BlockedTest,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

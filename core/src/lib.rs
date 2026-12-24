@@ -1,13 +1,18 @@
 //! The quick check: reads facts about the computer, then turns them into plain-English findings.
 //!
 //! `facts` says what each operating system must be able to answer, `rules` decides what the
-//! answers mean. Only `system` differs per operating system, so a Mac version adds one file
-//! with the same two functions: `read` and `open`.
+//! answers mean. `firefox` does the same for the Firefox setup, and `undo` makes sure every
+//! change can be put back.
+//!
+//! Only `system` (reads) and `setup_system` (changes) differ per operating system. A Mac version
+//! adds one file for each, with the same functions.
 pub mod browsers;
 pub mod dates;
 pub mod facts;
+pub mod firefox;
 pub mod rules;
 pub mod steps;
+pub mod undo;
 
 #[cfg(windows)]
 #[path = "windows.rs"]
@@ -15,6 +20,15 @@ pub mod system;
 #[cfg(not(windows))]
 #[path = "unsupported.rs"]
 pub mod system;
+
+#[cfg(windows)]
+mod windows_common;
+#[cfg(windows)]
+#[path = "windows_setup.rs"]
+pub mod setup_system;
+#[cfg(not(windows))]
+#[path = "unsupported_setup.rs"]
+pub mod setup_system;
 
 pub use facts::Facts;
 pub use rules::{evaluate, Finding, Status};

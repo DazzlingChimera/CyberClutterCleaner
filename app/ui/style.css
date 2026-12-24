@@ -44,7 +44,7 @@ button { font: inherit; font-weight: 700; cursor: pointer; border-radius: 6px; }
 button:focus-visible, summary:focus-visible { outline: 3px solid #2f8fd6; outline-offset: 3px; }
 .side button:focus-visible { outline-color: #fff; }
 button:disabled { cursor: default; opacity: .65; }
-.primary { min-height: 56px; border: 0; background: var(--todo); color: #2b2000; font-size: 20px; }
+.primary { order: -1; min-height: 56px; border: 0; background: var(--todo); color: #2b2000; font-size: 20px; }
 .primary:hover:enabled { background: #ffd76f; }
 .quiet { min-height: 46px; border: 1px solid #6d929f; background: none; color: #fff; }
 .quiet:hover { background: #1d5061; }
@@ -63,10 +63,19 @@ section + section { margin-top: 36px; }
 .how:hover { background: #1d5061; }
 .open { display: block; margin-top: 10px; background: none; color: var(--deep); }
 .open:hover { background: #e6f0f3; }
-.finding .steps ol, .finding .steps ul { margin: 16px 0 0; padding-left: 26px; max-width: 60ch; }
-.finding .steps ul { list-style: none; padding-left: 0; }
-.finding .steps li { padding: 4px 0 10px 4px; }
-.finding .steps li::marker { font-weight: 700; }
+main .steps { margin: 16px 0 0; padding-left: 26px; max-width: 60ch; }
+main ul.steps { list-style: none; padding-left: 0; }
+.steps li { padding: 4px 0 10px 4px; }
+.steps li::marker { font-weight: 700; }
+.reason { color: var(--soft); font-size: 16px; overflow-wrap: anywhere; }
+.steps .reason { margin: 6px 0 0; }
+.about { margin: 6px 0 0; max-width: 62ch; color: var(--soft); }
+
+.choice { display: grid; grid-template-columns: 28px 1fr; gap: 0 16px; padding: 18px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.choice input { width: 26px; height: 26px; margin: 2px 0 0; accent-color: var(--good); cursor: pointer; }
+.choice input:focus-visible { outline: 3px solid #2f8fd6; outline-offset: 3px; }
+.choice .words { display: grid; gap: 4px; max-width: 62ch; }
+.choice strong { font-size: 20px; line-height: 1.4; }
 
 /* Shape and color both tell the three results apart. */
 .mark { flex: none; width: 28px; height: 28px; display: grid; place-items: center; font-weight: 700; font-size: 18px; line-height: 1; }

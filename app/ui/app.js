@@ -23,6 +23,9 @@ const PAGE_BUTTONS = {
   windowsdownload: "Open Microsoft's download page",
   firefoxdownload: "Open Firefox's site",
   bitwarden: "Open Bitwarden's site",
+  firefox: "Open Firefox",
+  firefoximport: "Open Firefox's import",
+  blockedtest: "Try a blocked address",
 };
 const SYMBOL = { attention: "!", unknown: "?", good: "✓" };
 
@@ -40,13 +43,10 @@ function mark(status) {
 }
 const things = (n) => (n === 1 ? "1 thing" : n + " things");
 
-// The steps stay on screen after a button opens Settings, so people can follow along.
-function howTo(f) {
-  const steps = el("div", "steps");
-  steps.id = "steps-" + f.id;
-  steps.hidden = true;
-  const list = el(f.steps.length > 1 ? "ol" : "ul");
-  for (const s of f.steps) {
+// The steps stay on screen after a button opens another window, so people can follow along.
+function stepList(steps) {
+  const list = el(steps.length > 1 ? "ol" : "ul", "steps");
+  for (const s of steps) {
     const li = el("li", "", s.text);
     if (s.page) {
       const b = el("button", "open", PAGE_BUTTONS[s.page]);
@@ -60,7 +60,14 @@ function howTo(f) {
     }
     list.append(li);
   }
-  steps.append(list);
+  return list;
+}
+
+function howTo(f) {
+  const steps = el("div");
+  steps.id = "steps-" + f.id;
+  steps.hidden = true;
+  steps.append(stepList(f.steps));
   const toggle = el("button", "how", "Show me how");
   toggle.type = "button";
   toggle.setAttribute("aria-expanded", "false");
@@ -147,19 +154,22 @@ function showLooking(running) {
 
 async function check() {
   $("check").disabled = true;
-  $("copy").hidden = $("counts").hidden = true;
+  buttons("check");
+  $("counts").hidden = true;
   $("headline").textContent = "Checking this computer";
   $("summary").textContent = "This takes about 15 seconds at most. Nothing is being changed.";
   say("");
   showLooking(true);
   try {
     show(await call("quick_check"));
-    $("copy").hidden = false;
+    buttons("check", "copy", "close");
+    offerFirefox(true);
   } catch (e) {
     $("headline").textContent = "The check couldn't finish";
     $("summary").textContent = "Nothing has been changed. Close other programs, then check again.";
     say("Reason: " + e);
     $("results").replaceChildren();
+    buttons("check", "close");
   }
   $("check").textContent = "Check again";
   $("check").disabled = false;
@@ -176,4 +186,9 @@ $("check").onclick = check;
 $("close").onclick = () => call("close");
 $("copy").onclick = () => navigator.clipboard.writeText(asText()).then(
   () => say("Copied. You can paste it into a message."), () => say("Copying didn't work. Try again."));
-showLooking(false);
+
+function start() {
+  $("headline").textContent = "Let's look at how safe this computer is";
+  $("summary").textContent = "This takes about 15 seconds. It only looks. It won't change anything or send your results anywhere.";
+  showLooking(false);
+}
