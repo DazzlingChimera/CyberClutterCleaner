@@ -73,7 +73,12 @@ def visit(d, url):
         d.get(url)
     except Exception:
         pass
-    return d.execute_script("return document.documentURI")
+    # A page that sends you on to the next one has no address for a moment.
+    for _ in range(20):
+        now = d.execute_script("return document.documentURI")
+        if now: return now
+        time.sleep(.5)
+    return ""
 
 
 SETTINGS = """
@@ -232,7 +237,9 @@ def main():
     d = driver()
     try:
         now = settings(d)
-        check("Firefox is back to normal", (now["mode"], now["notif"], now["addons"], now["saves"]), (0, 0, [], True))
+        check("Firefox is back to normal", (now["mode"], now["notif"], now["addons"]), (0, 0, []))
+        # The test driver turns password saving off by itself, so what counts is that nothing holds it there.
+        check("Firefox may save passwords again", now["locked"], False)
         check("the test site opens again", visit(d, "http://isitblocked.org/").startswith("http"))
     finally:
         d.quit()

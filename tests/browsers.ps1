@@ -40,8 +40,11 @@ if (Has 'Google Chrome') { RemoveChrome 'Chrome as it came with this computer' }
 '', "Chrome from Google's ordinary installer"
 $setup = "$env:TEMP\ChromeStandaloneSetup64.exe"
 Invoke-WebRequest 'https://dl.google.com/chrome/install/ChromeStandaloneSetup64.exe' -OutFile $setup -UseBasicParsing
-Start-Process $setup '/silent /install' -Wait
-for ($i = 0; $i -lt 120 -and -not (Has 'Google Chrome'); $i++) { Start-Sleep 1 }
+# Not -Wait, because that also waits for Google's updater, which stays around.
+$running = Start-Process $setup '/silent /install' -PassThru
+if (-not $running.WaitForExit(300000)) { throw "Google's installer is still going after 5 minutes" }
+for ($i = 0; $i -lt 120 -and -not ((Has 'Google Chrome') -and (Test-Path $exe)); $i++) { Start-Sleep 1 }
+"      Google's installer ended with $($running.ExitCode)"
 RemoveChrome "Removing that one"
 
 Check 'deleting what it saved' (& $report forget 'Google Chrome') 'done'
