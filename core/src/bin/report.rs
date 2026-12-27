@@ -6,9 +6,11 @@
 //! copies nearby, and puts every site on a to-do page on the desktop.
 //! `report computer` prints the computer screen and `report quiet` the tracking one. `report down ads,edge` and
 //! `report back ads,edge` change it, `report everything-back` undoes all of it, `report firewall` turns the firewall on.
+//! `report browsers` lists the old browsers. `report remove`, `report left` and `report forget`, each with a name from that list,
+//! remove one, say whether anything it saved is still here, and delete that.
 use tuneup_core::firefox::Item;
 use tuneup_core::moving::Moving;
-use tuneup_core::{quiet, setup_system};
+use tuneup_core::{quiet, removing_system, setup_system};
 
 fn items(list: &str) -> Vec<Item> { list.split(',').map(|i| Item::from_name(i).expect("not a listed item")).collect() }
 
@@ -32,6 +34,10 @@ fn main() {
         ["everything-back"] => done(setup_system::put_everything_back()),
         ["switched-on"] => print(&setup_system::switched_on().unwrap()),
         ["firewall"] => done(setup_system::turn_on_firewall()),
+        ["browsers"] => print(&removing_system::installed().unwrap()),
+        ["remove", id] => println!("{}", removing_system::remove(id).map_or_else(|e| e, |gone| gone.to_string())),
+        ["left", id] => println!("{}", removing_system::left_behind(id).unwrap()),
+        ["forget", id] => done(removing_system::delete_left_behind(id)),
         #[cfg(windows)]
         ["signer", file] => println!("{}", setup_system::signer(file.as_ref()).unwrap_or_else(|e| e)),
         ["pick"] => println!("{:?}", tuneup_core::passwords_system::pick(0)),

@@ -1,6 +1,7 @@
 "use strict";
-// The big accounts: is anyone else in the email, then a new password and a second lock.
+// Step 4, the big accounts: is anyone else in the email, then a new password and a second lock.
 // The app can't see any account. The person looks and answers, so it never says an account is safe.
+const step = (text, page, yes) => ({ text, page, yes });
 const SIGN_IN = "If it asks you to sign in, check that the address at the top is ";
 const MAIL = {
   gmail: { name: "Gmail", questions: [
@@ -25,9 +26,9 @@ const MAIL = {
       fix: [step("Click each one you don't want, then delete its connections or remove its access. You can always connect it again.")] },
   ], lock: [
     step("Open Google's password page and choose a new password. Four unrelated words work well.", "googlepassword"),
-    step("Write it on the same paper as your Bitwarden password, then save it in Bitwarden too."),
-    step("Open 2-Step Verification and turn it on. Add your authenticator app, or a passkey if you'd rather use your fingerprint or PIN.", "googletwostep"),
-    step("On the same page, choose Backup codes and copy a few onto the paper. They let you in if you lose your phone."),
+    step("Write it on the same paper as your Bitwarden password, then save it in Bitwarden too.", undefined, "It's on paper"),
+    step("Open 2-Step Verification and turn it on. Add your authenticator app, or a passkey if you'd rather use your fingerprint or PIN.", "googletwostep", "It's on"),
+    step("On the same page, choose Backup codes and copy a few onto the paper. They let you in if you lose your phone.", undefined, "I have a second way in"),
   ], leave: step("Open your devices again and sign out any that aren't in front of you.", "googledevices") },
   outlook: { name: "Outlook, Hotmail or Live", questions: [
     { ask: "Were all the sign-ins you?", yes: "Yes, they were all me",
@@ -51,9 +52,9 @@ const MAIL = {
       fix: [step("Beside each one you don't want, choose Don't allow. You can always connect it again.")] },
   ], lock: [
     step("Open Microsoft's password page and choose a new password. Four unrelated words work well.", "microsoftpassword"),
-    step("Write it on the same paper as your Bitwarden password, then save it in Bitwarden too."),
-    step("Open how you sign in, choose Add a new way to sign in or verify, and add your authenticator app or a passkey. Then turn on Two-step verification further down.", "microsoftsignin"),
-    step("It gives you a recovery code. Copy it onto the paper. It lets you in if you lose your phone."),
+    step("Write it on the same paper as your Bitwarden password, then save it in Bitwarden too.", undefined, "It's on paper"),
+    step("Open how you sign in, choose Add a new way to sign in or verify, and add your authenticator app or a passkey. Then turn on Two-step verification further down.", "microsoftsignin", "It's on"),
+    step("It gives you a recovery code. Copy it onto the paper. It lets you in if you lose your phone.", undefined, "I have a second way in"),
   ], leave: step("Open how you sign in, scroll down and choose Sign out everywhere.", "microsoftsignin") },
   other: { name: "Another email service", questions: [
     { ask: "Do you recognize every device?", yes: "Yes, they're all mine",
@@ -70,91 +71,76 @@ const MAIL = {
       fix: [step("Remove each one you don't know or no longer use.")] },
   ], lock: [
     step("Under Security, choose a new password. Four unrelated words work well."),
-    step("Write it on the same paper as your Bitwarden password, then save it in Bitwarden too."),
-    step("Look for two-step login, also called two-factor or 2-step verification, and turn it on. Choose an authenticator app or a passkey if it offers one."),
-    step("If it gives you backup codes, copy them onto the paper."),
+    step("Write it on the same paper as your Bitwarden password, then save it in Bitwarden too.", undefined, "It's on paper"),
+    step("Look for two-step login, also called two-factor or 2-step verification, and turn it on. Choose an authenticator app or a passkey if it offers one.", undefined, "It's on"),
+    step("If it gives you backup codes, copy them onto the paper. If not, check that the recovery phone or email there is yours.", undefined, "I have a second way in"),
   ], leave: step("Look for a button to sign out of all devices, and use it.") },
 };
-let mail = "gmail", wrong = false;
-
-function openAccounts() {
-  say("");
-  const pick = el("fieldset", "browsers");
-  pick.append(el("legend", "", "Which email do you use most?"));
-  for (const id in MAIL) {
-    const label = el("label"), r = el("input");
-    r.type = "radio";
-    r.name = "mail";
-    r.checked = id === mail;
-    r.onchange = () => { mail = id; };
-    label.append(r, el("span", "", MAIL[id].name));
-    pick.append(label);
-  }
-  next("Start with my email", () => { wrong = false; askMail(0); });
-  draw("Protect your big accounts", "Whoever gets into your email can reset almost every other password, so we start there. There are four quick questions, then a second lock.",
-    home, ["next", "back", "close"],
-    group("Your email", "This app can't see your email and never asks for its password. You look, and you answer.", pick),
-    plainButton("My email is done. Show me the others", drawOthers));
-}
-
-function askMail(i) {
-  say("");
-  const all = MAIL[mail].questions, q = all[i];
-  const onward = () => (i + 1 < all.length ? askMail(i + 1) : drawLock());
-  next(q.yes, onward);
-  const no = plainButton("No, or I'm not sure", () => {
-    wrong = true;
-    const fix = group("Sort it out", "", stepList(q.fix));
-    no.replaceWith(fix);
-    next("I've sorted it out", onward);
-    fix.scrollIntoView({ block: "nearest" });
-  });
-  draw(q.ask, "Question " + (i + 1) + " of " + all.length + ", about your email.",
-    () => (i ? askMail(i - 1) : openAccounts()), ["next", "back", "close"],
-    group("Look here", "", stepList(q.look)), no);
-}
-
-function drawLock() {
-  say("");
-  const m = MAIL[mail], sure = el("div");
-  sure.append(
-    tick("mailpassword", "My email has its own password, and it's on paper", "You don't use it anywhere else.", false),
-    tick("mailtwostep", "Two-step login is on", "Your email now wants more than a password.", false),
-    tick("mailcodes", "I have a second way in", "Such as backup codes on the paper, or a recovery phone that's yours.", false));
-  next("Next: your other big accounts", () => { done.add("accounts"); drawOthers(); });
-  draw("Put a second lock on your email", wrong
-    ? "Something didn't look right, so do this today. A new password shuts out anyone who knew the old one."
-    : "You checked the places where an intruder would show. A second lock helps keep it that way.",
-    () => askMail(m.questions.length - 1), ["next", "back", "close"],
-    group("New password and two-step login", "Do these in order, so you can't lock yourself out.", stepList(wrong ? [...m.lock, m.leave] : m.lock)),
-    group("Before you go on", "Tick each one when it's true.", sure),
-    plainButton("Skip for now", drawOthers));
-  waitForAll(sure);
-}
-
-function drawOthers() {
-  say("");
-  const list = [group("Your bank", "", stepList([
-    step("Type your bank's address yourself, or use its app. Don't search for it, because scammers buy ads that look like banks."),
-    step("Under Security or Profile, choose a new password and let Bitwarden make it."),
-    step("Turn on two-step login. If text messages are all it offers, that's still much better than nothing."),
-    step("Turn on alerts for payments, so you hear about a strange one straight away."),
-  ]))];
-  list.push(fold("Apple, if you have an iPhone, iPad or Mac", stepList([
-    step("Open Apple's account page. Check Devices, and remove any you don't recognize.", "apple"),
+const BANK = [
+  { title: "Open your bank", text: "Type its address yourself, or use its app. Don't search for it, because scammers buy ads that look like banks." },
+  { title: "Change your bank password", text: "Look under Security or Profile, choose a new password and let your password manager make it.", yes: "It's changed" },
+  { title: "Turn on two-step login", text: "It asks for a code as well as your password. If text messages are all your bank offers, that's still much better than nothing.", yes: "It's on" },
+  { title: "Turn on payment alerts", text: "Then you hear about a strange payment straight away." },
+];
+const MORE = {
+  apple: ["Do you use an iPhone, iPad or Mac?", "Your Apple account", [
+    step("Check Devices, and remove any you don't recognize.", "apple"),
     step("Under Sign-In and Security, check that every email address and phone number is yours."),
     step("Change the password if you've used it anywhere else, and check that two-factor authentication is on."),
-  ])));
-  if (mail !== "gmail") list.push(fold("Google, if you have an Android phone or use YouTube", stepList([
+  ]],
+  gmail: ["Do you use an Android phone, or YouTube?", "Your Google account", [
     step("Check the devices, and sign out any you don't recognize.", "googledevices"),
     step("Change the password if you've used it anywhere else.", "googlepassword"),
     step("Turn on 2-Step Verification, and copy a few backup codes onto your paper.", "googletwostep"),
-  ])));
-  if (mail !== "outlook") list.push(fold("Microsoft, if you use it to sign in to this computer", stepList([
+  ]],
+  outlook: ["Do you sign in to this computer with a Microsoft account?", "Your Microsoft account", [
     step("Check the ways to sign in, and remove any that aren't yours. Turn on two-step verification on the same page, and copy the recovery code onto your paper.", "microsoftsignin"),
     step("Change the password if you've used it anywhere else.", "microsoftpassword"),
-  ])));
-  next("Next: protect this computer", openComputer);
-  draw("Now your other big accounts", "Start with your bank. Do the others if you use them. Everything else can wait for your to-do list.",
-    openAccounts, ["next", "back", "close"], ...list);
+  ]],
+};
+let mail = "gmail", wrong = false;
+const titled = (title, steps) => steps.map((s) => ({ title, ...s }));
+
+function openAccounts() {
+  progress(.03);
+  const pick = el("div", "answers");
+  for (const id in MAIL) pick.append(button(MAIL[id].name, () => { mail = id; wrong = false; askMail(0); }));
+  show({ title: "Which email do you use most?", text: "Whoever gets into your email can reset almost every other password, so we start there. This app can't see your email and never asks for its password. You look, and you answer.",
+    body: [pick], other: ["My email is done already", () => bank(openAccounts)] });
+}
+
+function askMail(i, end) {
+  const all = MAIL[mail].questions, q = all[i], span = [.05 + .1 * i, .15 + .1 * i];
+  const onward = () => (i + 1 < all.length ? askMail(i + 1) : lockMail());
+  const list = titled(q.ask, q.look);
+  const options = { before: i ? () => askMail(i - 1, true) : openAccounts, span, after: onward };
+  Object.assign(list[list.length - 1], { yes: q.yes, other: ["No, or I'm not sure", () => {
+    wrong = true;
+    const fix = titled("Let's sort it out", q.fix);
+    fix[fix.length - 1].yes = "I've sorted it out";
+    walk(fix, { before: () => last(list, options), span, after: onward });
+  }] });
+  if (end) last(list, options); else walk(list, options);
+}
+
+function lockMail() {
+  const m = MAIL[mail], list = [
+    { title: "Put a second lock on your email", text: wrong ? "Something didn't look right, so do this today. A new password shuts out anyone who knew the old one."
+      : "You checked the places where an intruder would show. A new password and a second lock help keep it that way.", other: ["Skip for now", () => bank(lockMail)] },
+    ...titled("Put a second lock on your email", wrong ? [...m.lock, m.leave] : m.lock)];
+  const options = { before: () => askMail(m.questions.length - 1, true), span: [.45, .7], after: () => bank(() => last(list, options)) };
+  walk(list, options);
+}
+
+function bank(before) {
+  const options = { before, span: [.7, .8], after: () => more(Object.keys(MORE).filter((id) => id !== mail), 0, () => last(BANK, options)) };
+  walk(BANK, options);
+}
+
+function more(ids, i, before) {
+  if (i === ids.length) return finishPart();
+  const [ask, title, steps] = MORE[ids[i]], span = [.8 + .1 * i, .9 + .1 * i], again = () => more(ids, i, before);
+  const onward = () => more(ids, i + 1, again);
+  progress(span[0]);
+  show({ title: ask, text: "Then that account is worth a quick look too.", back: before, yes: "Yes", go: () => walk(titled(title, steps), { before: again, span, after: onward }), other: ["No", onward] });
 }

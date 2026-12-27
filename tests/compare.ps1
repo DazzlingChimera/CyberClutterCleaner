@@ -59,6 +59,9 @@ foreach ($on in 'True', 'False') {
 Set-NetFirewallProfile -Name Public -Enabled True
 Check 'firewall, only partly on' (Status (Look 'firewall-part') 'firewall') 'attention'
 Set-NetFirewallProfile -All -Enabled True
+# Only add-ons of browsers that are still installed count, and not every test computer has Chrome.
+$listed = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Tuneup test'
+New-Item -Force $listed | New-ItemProperty -Name DisplayName -Value 'Google Chrome' | Out-Null
 $ext = "$env:LOCALAPPDATA\Google\Chrome\User Data\Default\Extensions\nngceckbapebfimnlniiiahkandclblb\1.0_0"
 New-Item -ItemType Directory -Force $ext | Out-Null
 '{"name":"Bitwarden","host_permissions":["<all_urls>"]}' | Set-Content "$ext\manifest.json" -Encoding ascii
@@ -68,6 +71,7 @@ icacls $root /deny "$($env:USERNAME):(RD)" | Out-Null
 Check 'blocked folder' (Status (Look 'blocked') 'extensions') 'unknown'
 icacls $root /remove:d $env:USERNAME | Out-Null
 Remove-Item -Recurse $ext
+Remove-Item $listed
 
 '', 'An encrypted drive'
 if (Get-Command Enable-BitLocker -ErrorAction SilentlyContinue) {

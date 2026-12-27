@@ -15,7 +15,7 @@ POLICY = r"SOFTWARE\Policies\Mozilla\Firefox"
 HOSTS = os.path.expandvars(r"%SystemRoot%\System32\drivers\etc\hosts")
 PROFILES = os.path.expandvars(r"%APPDATA%\Mozilla\Firefox")
 UBLOCK, BITWARDEN = "uBlock0@raymondhill.net", "{446900e4-71c2-419f-a6a7-df9c091e268b}"
-ALL = "scams,ublock,notifications,bitwarden,https"
+ALL = "bitwarden,logins,ublock,scams,notifications,https"
 bad = []
 
 
@@ -73,7 +73,12 @@ def visit(d, url):
         d.get(url)
     except Exception:
         pass
-    return d.execute_script("return document.documentURI")
+    # A page that sends you on to the next one has no address for a moment.
+    for _ in range(20):
+        now = d.execute_script("return document.documentURI")
+        if now: return now
+        time.sleep(.5)
+    return ""
 
 
 SETTINGS = """
@@ -82,6 +87,7 @@ const p = n => { try { const t = P.getPrefType(n); return t == 128 ? P.getBoolPr
 const { AddonManager } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
 AddonManager.getAddonsByTypes(["extension"]).then(a => done({
   mode: p("network.trr.mode"), notif: p("permissions.default.desktop-notification"), https: p("dom.security.https_only_mode"),
+  saves: p("signon.rememberSignons"), locked: P.prefIsLocked("signon.rememberSignons"),
   addons: a.filter(x => x.isActive && !x.isBuiltin).map(x => x.id) }));
 """
 
@@ -177,12 +183,12 @@ def main():
     check("signature: unsigned file is refused", report("signer", REPORT).startswith("signature not trusted"))
 
     start = time.time()
-    check("installs Firefox and switches things on", report("on", "scams,ublock,notifications,bitwarden"), "done")
+    check("installs Firefox and switches things on", report("on", "bitwarden,logins,ublock,scams,notifications"), "done")
     print(f"      took {time.time() - start:.0f} seconds; {subprocess.run([firefox_exe(), '--version'], capture_output=True, text=True).stdout.strip()}")
     check("installer cleaned up", os.path.exists(os.path.expandvars(r"%ProgramFiles%\CyberClutterCleaner setup")), False)
     s = json.loads(report("setup"))
     check("Firefox is ready", s["firefox"], "ready")
-    check("shows what's on", state(s), dict(scams="ours", ublock="ours", notifications="ours", bitwarden="ours", https="ready"))
+    check("shows what's on", state(s), dict(scams="ours", ublock="ours", notifications="ours", bitwarden="ours", logins="ours", https="ready"))
 
     d = driver()
     try:
@@ -192,6 +198,9 @@ def main():
             time.sleep(1)
         check("add-ons arrive", {UBLOCK, BITWARDEN} <= set(now["addons"]))
         check("settings are on", (now["mode"], now["notif"], now["https"]), (3, 2, False))
+        check("Firefox doesn't save passwords", (now["saves"], now["locked"]), (False, True))
+        # The person may still have to export the ones already in Firefox.
+        check("saved passwords can still be opened", visit(d, "about:logins"), "about:logins")
         ordinary = visit(d, "https://example.com/")
         check("ordinary site opens", ordinary, "https://example.com/")
         blocked = visit(d, "http://isitblocked.org/")
@@ -229,6 +238,8 @@ def main():
     try:
         now = settings(d)
         check("Firefox is back to normal", (now["mode"], now["notif"], now["addons"]), (0, 0, []))
+        # The test driver turns password saving off by itself, so what counts is that nothing holds it there.
+        check("Firefox may save passwords again", now["locked"], False)
         check("the test site opens again", visit(d, "http://isitblocked.org/").startswith("http"))
     finally:
         d.quit()

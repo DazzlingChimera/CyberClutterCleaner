@@ -206,6 +206,8 @@ fn undo_as_admin(items: &[Item], args: &str) -> Read<()> {
     result
 }
 
+pub fn has_firefox() -> Read<bool> { Ok(find_firefox()?.is_some()) }
+
 /// Open Firefox, at one of our own addresses if given.
 pub fn open_firefox(address: Option<&str>) -> Read<()> {
     let (exe, _) = find_firefox()?.ok_or("Firefox isn't installed.")?;

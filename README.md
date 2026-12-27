@@ -2,7 +2,9 @@
 
 A run-once Windows program that helps people who aren't technical get safer online.
 
-It has five parts: the **quick check**, the **Firefox setup**, the **password move**, the **big accounts** and **protecting the computer**. Then it finishes with an emergency card and removes itself.
+It starts with a **quick check**. Then it has five steps: **Firefox and a password manager**, the **password move**, **removing old browsers**, the **big accounts** and **protecting the computer**. It finishes with an emergency card and removes itself.
+
+Every screen has one thing to read and one thing to do, with one yellow button. Lists and choices are folded away. "All steps" lets someone jump around, undo things and see the results of the check. The app remembers finished steps in its temporary files, so people can stop after any of them.
 
 ## Quick check
 
@@ -22,17 +24,20 @@ It looks at ten things and explains each in plain English. It changes no setting
 
 It never opens saved passwords, cookies or browsing history. If something can't be read, it says "We couldn't check", never that all is well.
 
+It doesn't ask about add-ons on its safe list, `core/src/data/known-addons.txt`: every add-on Mozilla recommends for Firefox, and well-known ones for Chrome and Edge. The list goes by ID, because copies with the same name are common in the stores. It's a snapshot, so check it now and then.
+
 The only files the check leaves are the window's own temporary files, in `%TEMP%\CyberClutterCleaner`.
 
 ## Firefox setup
 
-Installs Firefox if it's missing, then switches on the parts the person ticks. Windows asks for permission first.
+Explains why a password manager matters. Then it installs Firefox if it's missing, switches on the ticked parts, and walks the person through a free Bitwarden account. Someone who already has another password manager can keep it. Windows asks for permission first.
 
 | Part | Setting | Starts ticked |
 | --- | --- | --- |
 | Block known scam sites | Quad9 inside Firefox, with fallback off | Yes |
 | Block ads | uBlock Origin | Yes, unless there's another ad blocker |
 | Stop notification requests | `Permissions` | Yes |
+| Firefox's own password saving | `OfferToSaveLogins`, off. Passwords already in Firefox can still be opened and exported | Yes |
 | Bitwarden | Its add-on | Yes, unless there's another password manager |
 | Ask before insecure sites | `HttpsOnlyMode` | No, because it puts a warning in front of hotel Wi-Fi sign-in pages. Firefox already tries the secure address first |
 
@@ -45,9 +50,9 @@ Installs Firefox if it's missing, then switches on the parts the person ticks. W
 
 ## Password move
 
-Walks someone through a free Bitwarden account, then moves the passwords from Chrome, Edge, Brave or Firefox.
+Moves the passwords from Chrome, Edge, Brave or Firefox into Bitwarden.
 
-1. The person can't go on until they've ticked that two-step login is on, the recovery code is on paper, and they can get into their email without Bitwarden.
+1. Before this, the Bitwarden screens only go on once the person says that two-step login is on, the recovery code is on paper, and they can get into their email without Bitwarden.
 2. They export their passwords to a file and choose it. The app finds passwords that are reused, easy to guess (by the same measure Bitwarden uses) or in known leaks.
 3. They import the file into Bitwarden themselves and confirm that it worked.
 4. The app deletes the file, checks that it's gone, and offers to delete other password files in the same folder or the Recycle Bin.
@@ -61,6 +66,15 @@ What happens to the passwords:
 - The old browser keeps its passwords until the last item on the to-do list.
 
 The tests use made-up passwords only. They record everything the app sends, then search the computer for any password left in a file.
+
+## Removing old browsers
+
+Finds Chrome, Brave, Opera, Vivaldi and other browsers built on Chromium, and removes them one at a time.
+
+- For each browser, the person first says that its passwords are in their password manager and its bookmarks are in Firefox. Nothing is removed unless Firefox is installed.
+- The browser's own uninstaller does the work, started without administrator rights. It asks Windows for permission itself.
+- What the browser saved stays on the computer, so installing it again brings everything back. The person can delete that too, after a warning. That can't be undone, and "Undo everything" doesn't bring browsers back.
+- Edge can only be removed through Windows' Settings, and [only in the European Economic Area](https://blogs.windows.com/windows-insider/2025/06/02/updates-to-windows-for-the-digital-markets-act/). Elsewhere, the app shows how to stop it saving passwords. It never touches WebView2, which this app and many others need.
 
 ## Big accounts
 
@@ -85,6 +99,7 @@ Not yet confirmed by a person on Windows Home, Windows 10 or a standard account.
 - `core/src/rules.rs`: decides what the facts mean, and the wording.
 - `core/src/steps.rs`: the instructions behind each "Show me how" button, and the only pages the app may open.
 - `core/src/firefox.rs`: what the Firefox setup offers, and the settings behind each part.
+- `core/src/oldbrowsers.rs` and `core/src/windows_removing.rs`: which old browsers are here, and removing them.
 - `core/src/undo.rs`: makes changes so that they can be put back exactly.
 - `core/src/quiet.rs`: what Windows collects, and the setting behind each part.
 - `core/src/card.rs`: the emergency card.
@@ -94,7 +109,7 @@ Not yet confirmed by a person on Windows Home, Windows 10 or a standard account.
 - `core/src/moving.rs`: remembers which files were chosen, so the screens can't name a file to delete.
 - `core/src/todo.rs`: the to-do page and its links. The list of links is [Apple's](https://github.com/apple/password-manager-resources), under the license beside it.
 - `core/src/windows_passwords.rs`: choosing a file, the Recycle Bin, and the only code that uses the internet from the window.
-- `app/`: the window. Its screens are plain web pages in `app/ui`.
+- `app/`: the window. Its screens are plain web pages in `app/ui`. `app.js` draws one screen at a time, and each step has a file of its own.
 - `tests/`: runs the built program on GitHub's Windows machines and compares it with Windows' own tools.
 
 The Windows end-of-support dates in `core/src/rules.rs` need a new line for each yearly Windows release. Until then, a newer version shows as "couldn't check".

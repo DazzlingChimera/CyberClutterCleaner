@@ -1,0 +1,166 @@
+# Add-ons we know, so the app doesn't ask about them. Matched by ID, never by name, because anyone can copy a name.
+# Checked on 27 December 2026. Before adding one, check its ID on the add-on store or its maker's own page.
+
+# Firefox: everything Mozilla recommends, which it reviews for safety. To refresh:
+# https://addons.mozilla.org/api/v5/addons/search/?app=firefox&type=extension&promoted=recommended&page_size=50
+uBlock0@raymondhill.net	uBlock Origin
+adguardadblocker@adguard.com	AdGuard AdBlocker
+jid1-MnnxcxisBPnSXQ@jetpack	Privacy Badger
+{b9db16a4-6edc-47ec-a1f4-b86292ed211d}	Video Download Helper
+addon@darkreader.org	Dark Reader
+jid1-ZAdIEUB7XOzOJw@jetpack	DuckDuckGo Search & Tracker Protection
+{446900e4-71c2-419f-a6a7-df9c091e268b}	Bitwarden Password Manager
+firefox@ghostery.com	Ghostery – Privacy Ad Blocker
+{762f9885-5a13-4abd-9c77-433dcd38b8fd}	Return YouTube Dislike
+sponsorBlocker@ajay.app	SponsorBlock - Skip Sponsorships on YouTube
+jid1-93WyvpgvxzGATw@jetpack	To Google Translate
+enhancerforyoutube@maximerf.addons.mozilla.org	Enhancer for YouTube™
+{036a55b4-5e72-4d05-a06c-cba2dfcc134a}	TWP - Translate Web Pages
+jid1-q4sG8pYhq8KGHs@jetpack	AdBlocker for YouTube™
+{242af0bb-db11-4734-b7a0-61cb8a9b20fb}	Malwarebytes Browser Guard
+{74145f27-f039-47ce-a470-a662b129930a}	ClearURLs
+firefox@betterttv.net	BetterTTV
+{b9acf540-acba-11e1-8ccb-001fd0e08bd4}	Easy Youtube Video Downloader Express
+{2e5ff8c8-32fe-46d0-9fc8-6b8986621f3c}	Search by Image
+simple-translate@sienori	Simple Translate
+jid1-BoFifL9Vbdl2zQ@jetpack	Decentraleyes
+{73a6fe31-595d-460b-a920-fcc0f8843232}	NoScript Security Suite
+foxyproxy@eric.h.jung	FoxyProxy Standard
+{ddc62400-f22d-4dd3-8b4a-05837de53c2e}	Read Aloud: A Text to Speech Voice Reader
+78272b6fa58f4a1abaac99321d503a20@proton.me	Proton Pass
+{DDC359D1-844A-42a7-9AA1-88A850A938A8}	DownThemAll!
+{0d7cafdd-501c-49ca-8ebb-e3341caaa55e}	YouTube NonStop
+myallychou@gmail.com	Unhook: Remove YouTube Recommended Videos Comments
+Tab-Session-Manager@sienori	Tab Session Manager
+{7b1bf0b6-a1b9-42b0-b75d-252036438bdc}	YouTube High Definition
+extension@one-tab.com	OneTab
+jid0-GXjLLfbCoAx0LcltEdFrEkQdQPI@jetpack	Awesome Screenshot & Screen Recorder
+{7a7a4a92-a2a0-41d1-9fd7-1e92480d612d}	Stylus
+gdpr@cavi.au.dk	Consent-O-Matic
+treestyletab@piro.sakura.ne.jp	Tree Style Tab
+ATBC@EasonWong	Adaptive Tab Bar Color
+firefox-extension@steamdb.info	SteamDB
+{5384767E-00D9-40E9-B72F-9CC39D655D6F}	EPUBReader
+leechblockng@proginosko.com	LeechBlock NG
+{32af1358-428a-446d-873e-5f8eb5f2a72e}	Download All Images
+{c2c003ee-bd69-42a2-b0e9-6f34222cb046}	Auto Tab Discard
+{3c6bf0cc-3ae2-42fb-9993-0d33104fdcaf}	'Improve YouTube!' 🎧 (For YouTube & Video)
+{531906d3-e22f-4a6c-a102-8057b88a1a63}	SingleFile
+{1018e4d6-728f-4b20-ad56-37578a4de76b}	Flagfox
+{de22fd49-c9ab-4359-b722-b3febdc3a0b0}	Popup Blocker (strict)
+control-panel-for-youtube@jbscript.dev	Control Panel for YouTube
+{506e023c-7f2b-40a3-8066-bc5deb40aebe}	Gesturefy
+{a6c4a591-f1b2-4f03-b3ff-767e5bedf4e7}	User-Agent Switcher and Manager
+jid0-bnmfwWw2w2w4e4edvcdDbnMhdVg@jetpack	Tab Reloader (page auto refresh)
+{f4961478-ac79-4a18-87e9-d2fb8c0442c4}	Global Speed - Video Speed Control
+{54e2eb33-18eb-46ad-a4e4-1329c29f6e17}	Block Site
+extension@tabliss.io	Tabliss - New Tab
+clearcache@michel.de.almeida	Clear Cache
+{d07ccf11-c0cd-4938-a265-2a4d6ad01189}	Web Archives
+dont-track-me-google@robwu.nl	Don't track me Google
+newtaboverride@agenedia.com	New Tab Override
+{dab9a10d-f9c5-4e8d-9351-67531e85b508}	Media Downloader Unleashed!!
+{1be309c5-3e4f-4b99-927d-bb500eb4fa88}	Augmented Steam
+stefanvandamme@stefanvd.net	Turn Off the Lights for Firefox
+simple-tab-groups@drive4ik	Simple Tab Groups
+2.0@disconnect.me	Disconnect
+chrome-mask@overengineer.dev	Chrome Mask
+{5cce4ab5-3d47-41b9-af5e-8203eea05245}	Control Panel for Twitter
+rf-firefox@siber.com	RoboForm Password Manager
+{3c078156-979c-498b-8990-85f7987dd929}	Sidebery
+{00000f2a-7cde-4f20-83ed-434fcb420d71}	Imagus
+s3download@statusbar	Download Manager (S3)
+{63d150c4-394c-4275-bc32-c464e76a891c}	Audio Equalizer
+{154cddeb-4c8b-4627-a478-c7e5b427ffdf}	PopUpOFF
+{6b733b82-9261-47ee-a595-2dda294a4d08}	Yomitan
+jid0-dsq67mf5kjjhiiju2dfb6kk8dfw@jetpack	Turbo Download Manager
+uBOLiteRedux@raymondhill.net	uBlock Origin Lite
+soundfixer@unrelenting.technology	SoundFixer
+{4853d046-c5a3-436b-bc36-220fd935ee1d}	Undo Close Tab
+jid0-adyhmvsP91nUO8pRv0Mn2VKeB84@jetpack	Raindrop.io
+{a9c2ad37-e940-4892-8dce-cd73c6cbbc0c}	Feedbro
+tineye@ideeinc.com	TinEye Reverse Image Search
+printedit-we@DW-dev	Print Edit WE
+tranquility@ushnisha.com	Tranquility Reader
+tab-stash@condordes.net	Tab Stash
+admin@fastaddons.com_GroupSpeedDial	Group Speed Dial
+{ce9f4b1f-24b8-4e9a-9051-b9e472b1b2f2}	Clear Browsing Data
+CanvasBlocker@kkapsner.de	CanvasBlocker
+checkerplusforgmail@jasonsavard.com	Checker Plus for Gmail™
+{a79a9c4c-9c3f-4bf4-9e58-6574cc0b7ecb}	Weather Extension
+{4a313247-8330-4a81-948e-b79936516f78}	Image Search Options
+jid1-Kt2kYYgi32zPuw@jetpack	Tomato Clock - A Simple Pomodoro Timer
+maxurl@qsniyg	Image Max URL
+MinYT@example.org	YouTube Search Fixer
+emoji@saveriomorelli.com	Emoji
+{6c00218c-707a-4977-84cf-36df1cef310f}	Port Authority
+worldwide@radio	Worldwide Radio
+gmailnoads@mywebber.com	Webmail Ad Blocker
+{09acf9ff-55d4-4366-a1a9-c9b3c8877c09}	Sink It for Reddit
+{e90f5de4-8510-4515-9f67-3b6654e1e8c2}	Dictionary Anywhere
+copyplaintext@eros.man	Copy PlainText
+{d867162c-4c38-4c5f-aca4-db6a6592d7da}	YouTube Tweaks
+jid1-QoFqdK4qzUfGWQ@jetpack	Dark Background and Light Text
+danabok16@gmail.com	PocketTube: Youtube Subscription Manager
+{a8cf72f7-09b7-4cd4-9aaa-7a023bf09916}	Time Tracker - Web Habit Builder
+{9ed7d361-ccd9-4cad-9846-977da2651fb5}	automaticDark - Time-Based Theme Changer
+{79b2e4de-8fb4-4ccc-b9f6-362ac2fb74b2}	Measure-it
+websitesnotes@saveriomorelli.com	Notefox: websites notes
+{d8b32864-153d-47fb-93ea-c273c4d1ef17}	YouTube Screenshot Button
+foxytab@eros.man	FoxyTab
+zoompage-we@DW-dev	Zoom Page WE
+{e839c3f9-298e-4cd0-99e0-464431cb7c34}	Foxy Gestures
+customscrollbars@computerwhiz	Custom Scrollbars
+{0da2e603-21ba-4422-8049-b6d9e013ed84}	Reverse Image Search
+snaplinks@snaplinks.mozdev.org	Snap Links Plus
+linkgopher@oooninja.com	Link Gopher
+{a138007c-5ff6-4d10-83d9-0afaf0efbe5e}	History Cleaner
+tabby@whatsyouridea.com	Tabby - Window & Tab Manager
+{c5867acc-54c9-4074-9574-04d8818d53e8}	Livemarks
+forecastfox@s3_fix_version	Forecastfox - Weather Forecast
+{52bda3fd-dc48-4b3d-a7b9-58af57879f1e}	Stylebot
+{91aa5abe-9de4-4347-b7b5-322c38dd9271}	Clippings
+{c23d8eea-4e71-4573-a245-4c97f8e1a1e0}	PhotoShow
+juraj.masiar@gmail.com_ScrollAnywhere	ScrollAnywhere
+default-bookmark-folder@gustiaux.com	Default Bookmark Folder
+jid0-3GUEt1r69sQNSrca5p8kx9Ezc3U@jetpack	Terms of Service; Didn’t Read
+{d37dc5d0-431d-44e5-8c91-49419370caa1}	FoxClocks
+jid1-KdTtiCj6wxVAFA@jetpack	Swift Selection Search
+toggl-button@toggl.com	Toggl Track: Productivity & Time Tracker
+@powerthesaurus.org	Power Thesaurus
+gt@giphy.com	GIPHY for Firefox
+showvidcontrolsbydefault@knighto.codeberg.org	Auto-On Video Controls
+i@diygod.me	RSSHub Radar
+
+# Firefox: made by Mozilla.
+@contain-facebook	Facebook Container, by Mozilla
+@testpilot-containers	Multi-Account Containers, by Mozilla
+
+# Chrome and Brave: well-known blockers, the same add-ons as above, and a few from large companies.
+cjpalhdlnbpafiamejdnhcphjbkeiagm	uBlock Origin
+ddkjiahejlhfcafbddmgiahcphecmpfh	uBlock Origin Lite
+pkehgijcmpdhfbdbbnkijodmdjhbjlgp	Privacy Badger
+bkdgflcldnnnapblkhphbgpggdiikppg	DuckDuckGo
+eimadpbcbfnmbkopoojfekhnkhdbieeh	Dark Reader
+bgnkhhnnamicmpeenaelnjfhikgbkllg	AdGuard AdBlocker
+mlomiejdfkolichcflejclcbmpeaniij	Ghostery
+ihcjicgdanjaechkgeegckofjjedodee	Malwarebytes Browser Guard
+mnjggcdmjocbbbhaepdhchncahnbgone	SponsorBlock
+gebbhagfogifgggkldgodflihgfeippi	Return YouTube Dislike
+hdhinadidafjejdhmfkjgnolgimiaplp	Read Aloud
+mdjildafknihdffpkfmmpnpoiajfjnjd	Consent-O-Matic
+clngdbkpkpeebahjckkjfobafhncgmne	Stylus
+khncfooichmfjbepaaaebmommgaepoid	Unhook
+gighmmpiobklfepjocnamgkkbiglidom	AdBlock
+cfhdojbkjhnklbpkdaibdccddilifddb	Adblock Plus
+aapbdbdomjkkjkaonfhkkikfgjllcleb	Google Translate, by Google
+efaidnbmnnnibpcajpcglclefindmkaj	Adobe Acrobat, by Adobe
+
+# Edge.
+odfafepnkmbhccpbejgmiehpchacaeak	uBlock Origin
+mkejgcgkdlddbggjhhflekkondicpnop	Privacy Badger
+caoacbimdbbljakfhgikoodekdnlcgpk	DuckDuckGo
+ifoakfbpdcdoeenechcleahebpibofpc	Dark Reader
+bojobppfploabceghnmlahpoonbcbacn	Malwarebytes Browser Guard
+fclbdkbhjlgkbpfldjodgjncejkkjcme	Ghostery
+eflcfflijdiekjkegjghbchoncjhfkda	Consent-O-Matic

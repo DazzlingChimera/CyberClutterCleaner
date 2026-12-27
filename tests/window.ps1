@@ -51,6 +51,32 @@ function ChooseFile($title, $file) {
     }
     throw "Never saw the window called $title"
 }
+# The one screen on show, by the names its parts have in the page.
+function Part($id) {
+    $what = New-Object Windows.Automation.PropertyCondition($ui::AutomationIdProperty, $id)
+    for ($i = 0; $i -lt 40; $i++) {
+        $app.Refresh()
+        if ($app.HasExited) { throw "The program closed by itself, code $($app.ExitCode)" }
+        $found = $ui::FromHandle($app.MainWindowHandle).FindFirst($all, $what)
+        if ($found) { return $found }
+        Start-Sleep -Milliseconds 250
+    }
+    throw "Never saw the part called $id"
+}
+# Presses the yellow button, screen after screen, until this title shows.
+function GoTo($title) {
+    for ($i = 0; $i -lt 40; $i++) {
+        $now = (Part 'headline').Current.Name
+        if ($now -like $title) { "at    $now" | Out-Host; return }
+        Press (Part 'next')
+        # A question that takes several screens keeps its title.
+        for ($k = 0; $k -lt 16; $k++) {
+            Start-Sleep -Milliseconds 250
+            if ((Part 'headline').Current.Name -ne $now) { break }
+        }
+    }
+    throw "Never reached $title"
+}
 function Press($button) {
     $name = $button.Current.Name
     "press $name" | Out-Host
@@ -62,17 +88,8 @@ function Press($button) {
     if ($button.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) { $pattern.Expand() }
     else { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 }
-function TickLike($name) {
-    # A box's name holds its explanation too.
-    $boxes = New-Object Windows.Automation.PropertyCondition($ui::ControlTypeProperty, [Windows.Automation.ControlType]::CheckBox)
-    for ($i = 0; $i -lt 40; $i++) {
-        $box = $ui::FromHandle($app.MainWindowHandle).FindAll($all, $boxes) | Where-Object { $_.Current.Name -like $name } | Select-Object -First 1
-        if ($box) { return $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle() }
-        Start-Sleep -Milliseconds 300
-    }
-    throw "Never saw the box $name"
-}
 function Picture($name) {
+    Start-Sleep 1
     $b = [Windows.Forms.SystemInformation]::VirtualScreen
     $img = New-Object Drawing.Bitmap $b.Width, $b.Height
     [Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
@@ -80,15 +97,13 @@ function Picture($name) {
 }
 
 try {
-    $start = Find 'Button' 'Start the check'
+    $start = Find 'Button' 'Start'
     Picture '1-start'
-    $time = Measure-Command { Press $start; Find 'Button' 'Check again' | Out-Null; Find 'Button' 'Copy results' | Out-Null }
+    $time = Measure-Command { Press $start; $script:go = Find 'Button' "Let's go" }
     "Results showed after $([math]::Round($time.TotalSeconds, 1)) seconds"
+    Press (Find 'Button' 'See everything we checked')
     Start-Sleep 1
     Picture '2-results'
-    Press (Find 'Button' "Show me how: We didn't find a password manager")
-    Find 'Button' "Open Bitwarden's site" | Out-Null
-    Picture '3-steps'
     Press (Find 'Button' 'Copy results')
     Start-Sleep 1
     $copied = Get-Clipboard -Raw
@@ -96,97 +111,95 @@ try {
     $lines = @($copied -split "`r?`n" | Where-Object { $_ })
     if ($lines.Count -ne 10) { throw "Expected 10 results, got $($lines.Count)" }
 
-    # The Firefox screen, all the way through and back.
+    # Firefox and Bitwarden, starting with why.
     $rules = 'HKLM\SOFTWARE\Policies'
     function Rules { (& reg query $rules /s) -join "`n" }
     $before = Rules
-    Press (Find 'Button' 'Set up Firefox')
-    Find 'Button' 'Back' | Out-Null
-    Start-Sleep 1
-    Picture '4-firefox'
-    $go = try { Find 'Button' 'Set up Firefox' 3 } catch { Find 'Button' 'Install and set up Firefox' 3 }
     Press $go
-    $undo = Find 'Button' 'Undo the ticked ones' 600
-    Start-Sleep 1
+    GoTo 'Why not save them*'
+    Picture '3-why'
+    Press (Part 'next')
+    $set = try { Find 'Button' 'Set up Firefox' 5 } catch { Find 'Button' 'Install Firefox' 5 }
+    Picture '4-firefox'
+    Press $set
+    Find 'Button' 'Open Firefox' 600 | Out-Null
     Picture '5-firefox-done'
-    if ((Rules) -notmatch 'dns.quad9.net') { throw 'The window did not change the settings' }
-    Press $undo
-    Find 'Text' 'Undone' 60 | Out-Null
-    Picture '6-undone'
-    if ((Rules) -ne $before) { throw 'Undo did not restore the earlier rules' }
-    if (Test-Path 'HKLM:\SOFTWARE\CyberClutterCleaner') { throw 'The undo record was left behind' }
+    foreach ($r in 'dns.quad9.net', 'OfferToSaveLogins\s+REG_DWORD\s+0x0', '446900e4-71c2-419f-a6a7-df9c091e268b') { if ((Rules) -notmatch $r) { throw "The window did not set $r" } }
+    GoTo 'Do you have a Bitwarden account?'
+    GoTo 'Turn it on'
+    Picture '6-bitwarden'
+    GoTo 'That step is done'
 
-    # Bitwarden and the password move. The passwords are made up, and tests/passwords.py checks that none is left anywhere.
+    # The password move. The passwords are made up, and tests/passwords.py checks that none is left anywhere.
     $file = "$env:USERPROFILE\Downloads\Window test passwords.csv"
     Copy-Item tests/made-up-passwords.csv $file
-    Press (Find 'Button' 'Back')
-    Press (Find 'Button' 'Set up Bitwarden')
-    $next = Find 'Button' 'Next: move your passwords'
-    if ($next.Current.IsEnabled) { throw 'It let someone go on without a way back in' }
-    Start-Sleep 1
-    Picture '7-bitwarden'
-    foreach ($t in 'Two-step login is on*', 'My master password*', 'I can get into my email*') { TickLike $t }
-    Press (Find 'Button' 'Next: move your passwords')
-    $choose = Find 'Button' 'Choose the file'
-    Start-Sleep 1
+    Press (Find 'Button' 'Carry on')
+    Press (Find 'Button' 'Chrome')
+    GoTo 'Let this app check the file'
     Picture '8-move'
-    Press $choose
+    Press (Find 'Button' 'Choose the file')
     ChooseFile 'Choose the password file' $file
     Find 'Text' '7 logins found' 90 | Out-Null
-    Start-Sleep 1
     Picture '10-found'
-    $delete = Find 'Button' 'Delete the password file'
-    if ($delete.Current.IsEnabled) { throw 'It offered to delete before the logins were in Bitwarden' }
     Press (Find 'Button' 'Close')
     Start-Sleep 2
     $app.Refresh()
     if ($app.HasExited) { throw 'It closed without mentioning the password file' }
     if (-not (Test-Path $file)) { throw 'The file went too early' }
-    TickLike 'I can see my logins*'
-    Press (Find 'Button' 'Delete the password file')
+    GoTo 'Did they arrive?'
+    Press (Find 'Button' 'Yes, delete the password file')
     Find 'Text' 'The file is deleted' 30 | Out-Null
     if (Test-Path $file) { throw 'The password file is still there' }
-    Start-Sleep 1
     Picture '11-deleted'
     Press (Find 'Button' 'Save my to-do list')
     Find 'Button' 'Open the list' 120 | Out-Null
-    Picture '12-saved'
     if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Password to-do list.html")) { throw 'No list on the desktop' }
     Press (Find 'Button' 'Open the list')
     Start-Sleep 8
     Picture '13-list'
+    Press (Find 'Button' "No, that's all")
+    Press (Find 'Button' 'Carry on')
 
-    # The big accounts. Nothing is signed in here, so this only goes through the questions.
-    Press (Find 'Button' 'Next: protect your big accounts')
-    Press (Find 'Button' 'Start with my email')
+    # Old browsers. tests/browsers.ps1 removes them for real, after the tests that still need them.
+    Find 'Button' 'Skip this step' | Out-Null
+    Picture '14-old'
+    Press (Part 'next')
+    Start-Sleep 1
+    Picture '14-remove'
+    Press (Find 'Button' 'All steps')
+    Press (Find 'Button' 'Protect your big accounts')
+
+    # Nothing is signed in here, so this only goes through the questions.
+    Press (Find 'Button' 'Gmail')
+    GoTo 'Are the recovery phone and email yours?'
+    foreach ($i in 1..2) { Press (Part 'next'); Start-Sleep 1 }
     Press (Find 'Button' "No, or I'm not sure")
-    Press (Find 'Button' "I've sorted it out")
-    foreach ($b in 'Yes, both are mine', 'Yes, nothing strange there', 'Yes, I know them all') { Press (Find 'Button' $b) }
-    $next = Find 'Button' 'Next: your other big accounts'
-    if ($next.Current.IsEnabled) { throw 'It let someone go on without a second way in' }
-    Picture '14-lock'
-    foreach ($t in 'My email has its own password*', 'Two-step login is on*', 'I have a second way in*') { TickLike $t }
-    Press (Find 'Button' 'Next: your other big accounts')
-    Press (Find 'Button' 'Next: protect this computer')
-    Find 'Button' 'Next: turn down tracking' | Out-Null
-    Start-Sleep 1
-    Picture '15-computer'
-    Press (Find 'Button' 'Next: turn down tracking')
-    $down = Find 'Button' 'Turn down the ticked ones'
-    Start-Sleep 1
+    Find 'Text' "Let's sort it out" | Out-Null
+    GoTo 'Put a second lock on your email'
+    Picture '15-lock'
+    GoTo 'That step is done'
+    Press (Find 'Button' 'All steps')
+    Press (Find 'Button' 'Protect this computer')
+    GoTo 'Turn down Windows tracking'
     Picture '16-tracking'
-    Press $down
-    Press (Find 'Button' 'Next: finish' 60)
+    Press (Find 'Button' 'Turn these down')
+    Find 'Text' 'Tracking is turned down' 60 | Out-Null
     if ((Rules) -notmatch 'DiagnosticData') { throw 'The window did not turn down tracking' }
-    Press (Find 'Button' 'Make the card' 60)
-    Start-Sleep 6
+    Press (Find 'Button' 'All steps')
+    Press (Find 'Button' 'Finish')
+    GoTo 'Make your emergency card'
+    Press (Find 'Button' 'Make the card')
+    Find 'Text' 'Print your card' 30 | Out-Null
+    Start-Sleep 5
     Picture '17-card'
     if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Emergency card.html")) { throw 'No card on the desktop' }
+    Press (Find 'Button' 'All steps')
+    Press (Find 'Button' 'Undo what this app switched on')
     Press (Find 'Button' 'Undo everything')
-    Press (Find 'Button' 'Finish' 60)
+    Find 'Text' 'Everything is undone' 60 | Out-Null
     if ((Rules) -ne $before) { throw 'Undo everything did not restore the earlier rules' }
-    Press (Find 'Button' 'Remove this app' 60)
-    Start-Sleep 1
+    Press (Find 'Button' 'Remove this app')
+    Find 'Button' 'Remove it now' | Out-Null
     Picture '18-remove'
     Press (Find 'Button' 'Remove it now')
     if (-not $app.WaitForExit(15000)) { throw 'It did not close' }

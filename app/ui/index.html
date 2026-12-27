@@ -7,24 +7,29 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="side">
-  <h1 id="headline" tabindex="-1">Let's look at how safe this computer is</h1>
-  <p id="summary">This takes about 15 seconds. It only looks. It won't change anything or send your results anywhere.</p>
-  <ul id="counts" class="counts" hidden></ul>
-  <div class="actions">
-    <button id="check" class="primary" type="button">Start the check</button>
-    <button id="apply" class="primary" type="button" hidden>Set up Firefox</button>
-    <button id="next" class="primary" type="button" hidden>Next</button>
-    <button id="copy" class="quiet" type="button" hidden>Copy results</button>
-    <button id="back" class="quiet" type="button" hidden>Back</button>
-    <button id="close" class="quiet" type="button">Close</button>
-  </div>
-  <p id="notice" class="notice" role="status"></p>
+<header>
+  <p id="part"></p>
+  <button id="parts" class="link" type="button" hidden>All steps</button>
+  <button id="close" class="link" type="button">Close</button>
+  <progress id="bar" max="1" value="0" aria-label="How far you are in this step" hidden></progress>
 </header>
-<main id="results"></main>
+<main>
+  <div id="screen">
+    <h1 id="headline" tabindex="-1"></h1>
+    <p id="text"></p>
+    <div id="body"></div>
+  </div>
+</main>
+<footer>
+  <p id="notice" role="status"></p>
+  <button id="back" class="plain-button" type="button" hidden>Back</button>
+  <button id="other" class="plain-button" type="button" hidden></button>
+  <button id="next" class="primary" type="button" hidden>Next</button>
+</footer>
 <script src="app.js"></script>
 <script src="firefox.js"></script>
 <script src="passwords.js"></script>
+<script src="removing.js"></script>
 <script src="accounts.js"></script>
 <script src="computer.js"></script>
 <script src="finish.js"></script>

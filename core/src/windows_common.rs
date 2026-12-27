@@ -35,11 +35,12 @@ pub fn subkeys(root: isize, path: &str, flags: u32) -> Read<Vec<(String, RegKey)
     Ok(out)
 }
 
+pub const UNINSTALL: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+
 pub fn programs() -> Read<Vec<String>> {
     let mut out = vec![];
-    let path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
     for (root, flags) in [(HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY), (HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY), (HKEY_CURRENT_USER, 0)] {
-        for (_, k) in subkeys(root as isize, path, flags)? {
+        for (_, k) in subkeys(root as isize, UNINSTALL, flags)? {
             if let Ok(name) = k.get_value::<String, _>("DisplayName") { out.push(name); }
         }
     }
