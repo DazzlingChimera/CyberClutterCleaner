@@ -39,7 +39,10 @@ Check 'Firefox is still here' ([bool]((& $report setup | Out-String | ConvertFro
 if (Has 'Google Chrome') { RemoveChrome 'Chrome as it came with this computer' }
 '', "Chrome from Google's ordinary installer"
 $setup = "$env:TEMP\ChromeStandaloneSetup64.exe"
-Invoke-WebRequest 'https://dl.google.com/chrome/install/ChromeStandaloneSetup64.exe' -OutFile $setup -UseBasicParsing
+# Not Invoke-WebRequest, which is very slow with big files in Windows' own PowerShell.
+curl.exe --silent --show-error --fail --location --max-time 180 --output $setup https://dl.google.com/chrome/install/ChromeStandaloneSetup64.exe
+if ($LASTEXITCODE) { throw "Chrome's installer didn't download" }
+"      downloaded $([math]::Round((Get-Item $setup).Length / 1MB)) MB"
 # Not -Wait, because that also waits for Google's updater, which stays around.
 $running = Start-Process $setup '/silent /install' -PassThru
 if (-not $running.WaitForExit(300000)) { throw "Google's installer is still going after 5 minutes" }
