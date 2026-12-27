@@ -68,7 +68,7 @@ jobs:
         if: always()
         shell: powershell
         run: ./tests/pages.ps1
-      - name: Remove Chrome for real
+      - name: Remove Chrome and Brave for real
         if: always()
         timeout-minutes: 12
         shell: powershell
