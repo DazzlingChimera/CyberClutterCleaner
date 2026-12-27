@@ -5,8 +5,9 @@ use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowB
 use tuneup_core::card::Card;
 use tuneup_core::firefox::{Item, Setup};
 use tuneup_core::moving::{Chosen, Deleted, Moving};
+use tuneup_core::oldbrowsers::OldBrowser;
 use tuneup_core::quiet::{self, Quiet};
-use tuneup_core::{leaving_system, setup_system, Finding, Page};
+use tuneup_core::{leaving_system, removing_system, setup_system, Finding, Page};
 
 #[tauri::command]
 async fn quick_check() -> Result<Vec<Finding>, String> {
@@ -47,6 +48,21 @@ async fn quiet_setup() -> Result<Quiet, String> { work(setup_system::quiet).awai
 async fn quiet_change(down: bool, items: Vec<quiet::Item>) -> Result<(), String> {
     work(move || if down { setup_system::turn_down(items) } else { setup_system::put_back(items) }).await?
 }
+
+#[tauri::command]
+async fn old_browsers() -> Result<Vec<OldBrowser>, String> { work(removing_system::installed).await? }
+
+/// Answers with `true` once it's gone, or `false` when its own uninstaller has a window to follow.
+/// `id` only picks one from the list above. It never becomes part of a command or a path.
+#[tauri::command]
+async fn old_browser_remove(id: String) -> Result<bool, String> { work(move || removing_system::remove(&id)).await? }
+
+#[tauri::command]
+async fn old_browser_left(id: String) -> Result<bool, String> { work(move || removing_system::left_behind(&id)).await? }
+
+/// Can't be undone. The screen asks first.
+#[tauri::command]
+async fn old_browser_forget(id: String) -> Result<(), String> { work(move || removing_system::delete_left_behind(&id)).await? }
 
 /// What this app has switched on, in Firefox and in Windows.
 #[tauri::command]
@@ -135,6 +151,7 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![quick_check, open_page, computer_check, firewall_on, quiet_setup, quiet_change,
             switched_on, undo_everything, card_make, can_remove, remove_app, firefox_setup, firefox_change,
+            old_browsers, old_browser_remove, old_browser_left, old_browser_forget,
             passwords_choose, passwords_read, passwords_delete, passwords_delete_others, todo_save, todo_open, close])
         .manage(Passwords::default())
         .manage(Mutex::<Card>::default())

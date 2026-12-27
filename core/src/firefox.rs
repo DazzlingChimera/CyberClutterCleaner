@@ -5,7 +5,6 @@
 use crate::browsers::Profiles;
 use crate::facts::Read;
 use crate::rules::password_manager_names;
-use crate::steps::{Page, Step};
 use crate::undo::{Edit, Raw, Record, Store, POLICY};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
@@ -16,9 +15,9 @@ pub const OLDEST: u32 = 128;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Item { Scams, Ublock, Notifications, Bitwarden, Https }
+pub enum Item { Bitwarden, Logins, Ublock, Scams, Notifications, Https }
 
-pub const ITEMS: [Item; 5] = [Item::Scams, Item::Ublock, Item::Notifications, Item::Bitwarden, Item::Https];
+pub const ITEMS: [Item; 6] = [Item::Bitwarden, Item::Logins, Item::Ublock, Item::Scams, Item::Notifications, Item::Https];
 
 /// Names that only work on a home network, such as the page for setting up a Wi-Fi router.
 /// Quad9 can't know them, so Firefox asks the network instead.
@@ -38,7 +37,7 @@ impl Item {
     pub fn name(self) -> &'static str {
         match self {
             Item::Scams => "scams", Item::Ublock => "ublock", Item::Notifications => "notifications",
-            Item::Bitwarden => "bitwarden", Item::Https => "https",
+            Item::Bitwarden => "bitwarden", Item::Https => "https", Item::Logins => "logins",
         }
     }
     pub fn from_name(name: &str) -> Option<Item> { ITEMS.into_iter().find(|i| i.name() == name) }
@@ -56,6 +55,8 @@ impl Item {
         match self {
             Item::Ublock | Item::Bitwarden => self.addon_id().map(addon).unwrap_or_default(),
             Item::Notifications => vec![value(r"Permissions\Notifications", "BlockNewRequests", Raw::number(1))],
+            // Not PasswordManagerEnabled, which also hides the passwords already saved, before they've been moved.
+            Item::Logins => vec![value("", "OfferToSaveLogins", Raw::number(0))],
             Item::Https => vec![value("", "HttpsOnlyMode", Raw::text("enabled"))],
             Item::Scams => {
                 let mut all = vec![
@@ -84,6 +85,7 @@ impl Item {
             Item::Scams => &["network.trr.mode", "network.trr.uri"],
             Item::Notifications => &["permissions.default.desktop-notification"],
             Item::Https => &["dom.security.https_only_mode"],
+            Item::Logins => &["signon.rememberSignons"],
             _ => &[],
         }
     }
@@ -94,6 +96,7 @@ impl Item {
             Item::Ublock => "Block ads and fake download buttons",
             Item::Notifications => "Stop websites asking to send you notifications",
             Item::Bitwarden => "Add the Bitwarden password manager",
+            Item::Logins => "Stop Firefox saving passwords itself",
             Item::Https => "Ask before opening sites without a secure connection",
         }
     }
@@ -102,7 +105,8 @@ impl Item {
             Item::Scams => "Firefox will look up websites through Quad9, a free non-profit service that refuses to open sites known for scams and viruses. It won't catch brand new ones.",
             Item::Ublock => "Adds uBlock Origin, a free ad blocker. It also hides many of the fake \"your PC is infected\" pop-ups. It can see the pages you visit, which is how it blocks things.",
             Item::Notifications => "Those pop-ups in the corner of the screen are often fake virus warnings. Sites you already allowed can still send them.",
-            Item::Bitwarden => "It remembers a different strong password for every site. This only adds the button to Firefox. You make your free account later.",
+            Item::Bitwarden => "It remembers a different strong password for every site. This adds its button to Firefox. You make your free account next.",
+            Item::Logins => "So new passwords go into your password manager, and not into Firefox by accident. Ones already saved in Firefox stay until you move them.",
             Item::Https => "Firefox already uses a secure connection when a site has one. This adds a full-page warning when a site doesn't, which also appears on some hotel and café Wi-Fi sign-in pages.",
         }
     }
@@ -141,7 +145,8 @@ pub struct Setup {
     pub offers: Vec<Offer>,
     /// Shown when nothing can be set up at all.
     pub problem: String,
-    pub next: Vec<Step>,
+    /// Password managers other than Bitwarden that the person already has.
+    pub other_managers: Vec<&'static str>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -228,16 +233,19 @@ fn offer(item: Item, look: &Look) -> Offer {
             None => make(State::Ready, true, ""),
         },
         Item::Bitwarden => {
-            let ids: Vec<&str> = profiles.addons.iter().filter(|a| a.active).map(|a| a.extension.id.as_str()).collect();
-            let programs = look.programs.as_deref().unwrap_or_default();
-            let names = password_manager_names(&ids, programs);
-            let others: Vec<&str> = names.into_iter().filter(|n| *n != "Bitwarden").collect();
+            let others = other_managers(look);
             if others.is_empty() { make(State::Ready, true, "") }
             else { make(State::Ready, false, &format!("You already have {}. Two password managers get in each other's way, so choose one.", others.join(" and "))) }
         }
         Item::Https => make(State::Ready, false, ""),
         _ => make(State::Ready, true, ""),
     }
+}
+
+fn other_managers(look: &Look) -> Vec<&'static str> {
+    let addons = look.profiles.as_ref().map(|p| p.addons.as_slice()).unwrap_or_default();
+    let ids: Vec<&str> = addons.iter().filter(|a| a.active).map(|a| a.extension.id.as_str()).collect();
+    password_manager_names(&ids, look.programs.as_deref().unwrap_or_default()).into_iter().filter(|n| *n != "Bitwarden").collect()
 }
 
 pub fn describe(look: &Look) -> Setup {
@@ -248,25 +256,8 @@ pub fn describe(look: &Look) -> Setup {
         Ok(Some(_)) => (FirefoxState::Ready, String::new()),
         Err(e) => (FirefoxState::Unknown, format!("We couldn't check your copy of Firefox, so we won't change it. Reason: {e}")),
     };
-    let offers: Vec<Offer> = ITEMS.iter().map(|i| offer(*i, look)).collect();
-    let next = next_steps(&offers);
-    Setup { firefox, running: look.running == Ok(true), offers, problem, next }
-}
-
-fn next_steps(offers: &[Offer]) -> Vec<Step> {
-    let ours = |item| offers.iter().any(|o| o.item == item && o.state == State::Ours);
-    let go = |page, text: &str| Step { text: text.into(), page: Some(page) };
-    let mut steps = vec![
-        go(Page::Firefox, "If Firefox is open, close all its windows first. Then open it, and go through its short welcome if it shows one. Add-ons can take a minute to appear."),
-        go(Page::FirefoxImport, "Bring over your bookmarks from Chrome or Edge. In the window that opens, choose your old browser. If it offers passwords, leave them out for now."),
-        go(Page::Browsers, "Make Firefox the browser that opens your links. In Default apps, choose Firefox, then press Set default."),
-    ];
-    if ours(Item::Scams) {
-        steps.push(go(Page::BlockedTest, "Try the scam-site block. This opens a harmless test address. You should see \"We're having trouble finding that site\"."));
-        steps.push(Step { page: None, text: "If you ever see that page on another site, check the address for spelling mistakes. Don't press \"Always continue for this site\" unless you're sure it's real.".into() });
-    }
-    steps.push(Step { page: None, text: "Firefox may say \"Your browser is being managed by your organization\". That's this app's settings. Nobody is watching you.".into() });
-    steps
+    let offers = ITEMS.iter().map(|i| offer(*i, look)).collect();
+    Setup { firefox, running: look.running == Ok(true), offers, problem, other_managers: other_managers(look) }
 }
 
 /// What the part with administrator rights may be asked to do. Anything else is refused.
@@ -361,7 +352,7 @@ mod tests {
     #[test]
     fn a_fresh_computer_gets_everything_except_the_warning_page() {
         let ticked: Vec<Item> = describe(&look()).offers.iter().filter(|o| o.ticked).map(|o| o.item).collect();
-        assert_eq!(ticked, [Item::Scams, Item::Ublock, Item::Notifications, Item::Bitwarden]);
+        assert_eq!(ticked, [Item::Bitwarden, Item::Logins, Item::Ublock, Item::Scams, Item::Notifications]);
     }
 
     #[test]
@@ -377,6 +368,10 @@ mod tests {
         assert!(b.state == State::Ready && !b.ticked && b.note.contains("Dashlane"));
         l.programs = Ok(vec!["1Password 8".into()]);
         assert!(get(&l, Item::Bitwarden).note.contains("1Password and Dashlane"));
+        assert_eq!(describe(&l).other_managers, ["1Password", "Dashlane"]);
+        assert!(get(&l, Item::Logins).ticked);
+        if let Ok(p) = &mut l.profiles { p.own.insert("signon.rememberSignons".into(), "false".into()); }
+        assert_eq!(get(&l, Item::Logins).state, State::Already);
     }
 
     #[test]
@@ -401,7 +396,7 @@ mod tests {
         let mut m = Memory::default();
         for i in ITEMS { assert_eq!(taken(i, &m, &none), Ok(false)); }
         for (rule, item) in [("DNSOverHTTPS", Item::Scams), ("Preferences", Item::Scams), ("Permissions", Item::Notifications),
-            ("ExtensionSettings", Item::Ublock), ("HttpsOnlyMode", Item::Https)] {
+            ("ExtensionSettings", Item::Ublock), ("HttpsOnlyMode", Item::Https), ("OfferToSaveLogins", Item::Logins)] {
             assert_eq!(taken(item, &m, &[rule.to_string()].into()), Ok(true), "{rule}");
         }
         m.create(&format!(r"{POLICY}\DNSOverHTTPS")).unwrap();

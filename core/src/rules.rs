@@ -161,7 +161,7 @@ fn browser(f: &Facts) -> Finding {
 }
 
 /// Chrome, Edge and Firefox IDs of password managers, with the name to show.
-const PASSWORD_MANAGERS: [(&str, &str); 24] = [
+const PASSWORD_MANAGERS: [(&str, &str); 25] = [
     ("nngceckbapebfimnlniiiahkandclblb", "Bitwarden"),
     ("jbkfoedolllekgbhcbcoahefnbanhhlh", "Bitwarden"),
     ("{446900e4-71c2-419f-a6a7-df9c091e268b}", "Bitwarden"),
@@ -184,6 +184,7 @@ const PASSWORD_MANAGERS: [(&str, &str); 24] = [
     ("KeeperFFStoreExtension@KeeperSecurityInc", "Keeper"),
     ("eiaeiblijfjekdanodkjadfinkhbfgcd", "NordPass"),
     ("nordpassStandalone@nordsecurity.com", "NordPass"),
+    ("pnlccmojcmeohlpggmfnbbiapkmbliob", "RoboForm"),
     ("rf-firefox@siber.com", "RoboForm"),
     ("password-manager-firefox-extension@apple.com", "iCloud Passwords"),
 ];
@@ -203,27 +204,12 @@ const PASSWORD_PROGRAMS: [(&str, &str); 12] = [
     ("Enpass", "Enpass"),
 ];
 
-/// Well-known blockers and privacy add-ons, which need to see every page to do their job.
-/// Matched by ID, never by name, because anyone can name an add-on "uBlock Origin".
-const TRUSTED_BLOCKERS: [&str; 17] = [
-    "cjpalhdlnbpafiamejdnhcphjbkeiagm", // uBlock Origin, Chrome
-    "odfafepnkmbhccpbejgmiehpchacaeak", // uBlock Origin, Edge
-    "uBlock0@raymondhill.net",
-    "ddkjiahejlhfcafbddmgiahcphecmpfh", // uBlock Origin Lite, Chrome
-    "uBOLiteRedux@raymondhill.net",
-    "pkehgijcmpdhfbdbbnkijodmdjhbjlgp", // Privacy Badger, Chrome
-    "mkejgcgkdlddbggjhhflekkondicpnop", // Privacy Badger, Edge
-    "jid1-MnnxcxisBPnSXQ@jetpack",      // Privacy Badger, Firefox
-    "bkdgflcldnnnapblkhphbgpggdiikppg", // DuckDuckGo, Chrome
-    "caoacbimdbbljakfhgikoodekdnlcgpk", // DuckDuckGo, Edge
-    "jid1-ZAdIEUB7XOzOJw@jetpack",      // DuckDuckGo, Firefox
-    "@contain-facebook",                // Facebook Container, by Mozilla
-    "@testpilot-containers",            // Multi-Account Containers, by Mozilla
-    "CanvasBlocker@kkapsner.de",
-    "firefox@ghostery.com",
-    "adguardadblocker@adguard.com",
-    "{242af0bb-db11-4734-b7a0-61cb8a9b20fb}", // Malwarebytes, Firefox
-];
+/// Add-ons we know, one per line with the ID first. The file says how the list was made.
+const KNOWN_ADDONS: &str = include_str!("data/known-addons.txt");
+
+fn is_known(id: &str) -> bool {
+    KNOWN_ADDONS.lines().any(|l| l.split_once('\t').is_some_and(|(known, _)| known == id)) || PASSWORD_MANAGERS.iter().any(|(i, _)| *i == id)
+}
 
 /// Password managers among these add-on IDs and installed programs.
 pub fn password_manager_names(ids: &[&str], programs: &[String]) -> Vec<&'static str> {
@@ -256,8 +242,7 @@ fn extensions(f: &Facts) -> Finding {
     // The same add-on in two browsers is one thing to think about.
     let mut by_name: std::collections::BTreeMap<&str, Vec<&str>> = Default::default();
     for e in list {
-        let known = TRUSTED_BLOCKERS.contains(&e.id.as_str()) || PASSWORD_MANAGERS.iter().any(|(i, _)| *i == e.id);
-        if e.sees_everything && !known {
+        if e.sees_everything && !is_known(&e.id) {
             let browsers = by_name.entry(&e.name).or_default();
             if !browsers.contains(&e.browser) { browsers.push(e.browser); }
         }
@@ -489,6 +474,19 @@ mod tests {
         let x = get(&f, "extensions");
         assert_eq!(x.items, ["Dark Mode (in Chrome and Edge)", "uBlock Origin (in Chrome)"]);
         assert!(x.title.starts_with("2 "));
+    }
+
+    #[test]
+    fn the_safe_list_is_well_formed() {
+        let lines: Vec<&str> = KNOWN_ADDONS.lines().filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+        let ids: std::collections::BTreeSet<&str> = lines.iter().map(|l| l.split_once('\t').expect(l).0).collect();
+        assert_eq!(ids.len(), lines.len(), "one is there twice");
+        for id in &ids {
+            assert!(id.contains('@') || id.starts_with('{') || (id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b))), "{id}");
+        }
+        assert!(is_known("addon@darkreader.org") && is_known("eimadpbcbfnmbkopoojfekhnkhdbieeh"));
+        // Copies of Dark Reader's name in Chrome's store, seen on 27 December 2026.
+        assert!(!is_known("akpkoodohacdmlddblgnaahbbfjplcig") && !is_known("Dark Reader") && !is_known("") && !is_known("# Edge."));
     }
 
     #[test]

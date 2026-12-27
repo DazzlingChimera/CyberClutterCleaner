@@ -223,24 +223,32 @@ fn firefox_installed() -> Read<bool> {
     Ok(found)
 }
 
+/// Folders of the browsers built on Chromium that are still installed. A removed one can leave its folder behind,
+/// and an add-on or website in there can't do anything any more. Without the list, every folder counts.
+fn chromium_folders() -> Read<Vec<(PathBuf, &'static str)>> {
+    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or("LOCALAPPDATA is not set")?;
+    let programs = programs().ok();
+    Ok([("Google Chrome", r"Google\Chrome\User Data", "Chrome"), ("Microsoft Edge", r"Microsoft\Edge\User Data", "Edge"),
+        ("Brave", r"BraveSoftware\Brave-Browser\User Data", "Brave")].into_iter()
+        .filter(|(program, _, _)| programs.as_ref().is_none_or(|all| all.iter().any(|p| p.starts_with(program))))
+        .map(|(_, folder, name)| (local.join(folder), name)).collect())
+}
+
 fn extensions() -> Read<Vec<Extension>> {
     let dir = |name: &str| std::env::var_os(name).map(PathBuf::from).ok_or(format!("{name} is not set"));
-    let (local, roaming) = (dir("LOCALAPPDATA")?, dir("APPDATA")?);
-    let mut all = browsers::chromium(&local.join(r"Google\Chrome\User Data"), "Chrome")?;
-    all.extend(browsers::chromium(&local.join(r"Microsoft\Edge\User Data"), "Edge")?);
-    all.extend(browsers::chromium(&local.join(r"BraveSoftware\Brave-Browser\User Data"), "Brave")?);
-    all.extend(browsers::firefox(&roaming.join(r"Mozilla\Firefox\Profiles"))?);
-    all.extend(browsers::firefox(&local.join(
+    let mut all = vec![];
+    for (folder, browser) in chromium_folders()? { all.extend(browsers::chromium(&folder, browser)?); }
+    all.extend(browsers::firefox(&dir("APPDATA")?.join(r"Mozilla\Firefox\Profiles"))?);
+    all.extend(browsers::firefox(&dir("LOCALAPPDATA")?.join(
         r"Packages\Mozilla.Firefox_n80bbvh6b1yt2\LocalCache\Roaming\Mozilla\Firefox\Profiles"))?);
     Ok(all)
 }
 
 /// Websites that may send notifications, and the browser each belongs to.
 pub fn alert_sites() -> Read<Vec<(String, &'static str)>> {
-    let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).ok_or("LOCALAPPDATA is not set")?;
     let mut all = vec![];
-    for (folder, browser) in [(r"Google\Chrome\User Data", "Chrome"), (r"Microsoft\Edge\User Data", "Edge"), (r"BraveSoftware\Brave-Browser\User Data", "Brave")] {
-        all.extend(browsers::alert_sites(&local.join(folder))?.into_iter().map(|site| (site, browser)));
+    for (folder, browser) in chromium_folders()? {
+        all.extend(browsers::alert_sites(&folder)?.into_iter().map(|site| (site, browser)));
     }
     Ok(all)
 }
