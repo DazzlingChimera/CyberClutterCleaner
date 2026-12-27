@@ -69,7 +69,8 @@ function GoTo($title) {
         $now = (Part 'headline').Current.Name
         if ($now -like $title) { "at    $now" | Out-Host; return }
         Press (Part 'next')
-        for ($k = 0; $k -lt 160; $k++) {
+        # A question that takes several screens keeps its title.
+        for ($k = 0; $k -lt 16; $k++) {
             Start-Sleep -Milliseconds 250
             if ((Part 'headline').Current.Name -ne $now) { break }
         }
