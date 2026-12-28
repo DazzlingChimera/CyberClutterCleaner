@@ -288,6 +288,10 @@ pub fn open(page: crate::Page) -> Read<()> {
         MicrosoftApps => Some("https://account.microsoft.com/privacy/app-access"),
         MicrosoftPassword => Some("https://account.live.com/password/Change"),
         Apple => Some("https://account.apple.com/"),
+        // Welcome messages at least a year old. Gmail reads the search from the address.
+        GmailWelcome => Some("https://mail.google.com/mail/u/0/#search/older_than%3A1y+subject%3A(welcome+OR+%22verify+your%22+OR+%22confirm+your%22+OR+%22activate+your%22)"),
+        GoogleLinked => Some("https://myaccount.google.com/linkedapps"),
+        OutlookMail => Some("https://outlook.live.com/mail/0/"),
         _ => None,
     };
     // In Firefox if it's there, because that's where Bitwarden's button is.

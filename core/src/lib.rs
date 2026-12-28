@@ -3,12 +3,13 @@
 //! `facts` says what each operating system must be able to answer, `rules` decides what the
 //! answers mean. `firefox` does the same for the Firefox setup, and `undo` makes sure every
 //! change can be put back. `quiet` does the same for Windows' own tracking settings. `passwords` reads an exported password file, `moving` looks after that
-//! file until it's deleted, `oldbrowsers` knows how each old browser is removed, and `todo` and `card` write the two pages people keep.
+//! file until it's deleted, `oldbrowsers` knows how each old browser is removed, `closing` knows where each account is closed, and `todo` and `card` write the pages people keep.
 //!
 //! Only `system` (reads), `setup_system` (changes), `passwords_system`, `removing_system` and `leaving_system` differ per operating
 //! system. A Mac version adds one file for each, with the same functions.
 pub mod browsers;
 pub mod card;
+pub mod closing;
 pub mod dates;
 pub mod facts;
 pub mod firefox;

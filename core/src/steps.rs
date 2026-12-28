@@ -16,6 +16,8 @@ pub enum Page {
     GoogleDevices, GooglePhone, GoogleEmail, GmailForwarding, GmailFilters, GoogleApps, GooglePassword, GoogleTwoStep,
     MicrosoftActivity, MicrosoftDevices, MicrosoftSignIn, OutlookForwarding, OutlookRules, MicrosoftApps, MicrosoftPassword,
     Apple,
+    // Looking for forgotten accounts.
+    GmailWelcome, GoogleLinked, OutlookMail,
     // Windows' own privacy pages.
     Location, Clipboard, Taskbar,
 }

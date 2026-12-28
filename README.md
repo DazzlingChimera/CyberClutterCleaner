@@ -2,7 +2,7 @@
 
 A run-once Windows program that helps people who aren't technical get safer online.
 
-It starts with a **quick check**. Then it has five steps: **Firefox and a password manager**, the **password move**, **removing old browsers**, the **big accounts** and **protecting the computer**. It finishes with an emergency card and removes itself.
+It starts with a **quick check**. Then it has six steps: **Firefox and a password manager**, the **password move**, **closing unused accounts**, **removing old browsers**, the **big accounts** and **protecting the computer**. It finishes with an emergency card and removes itself.
 
 Every screen has one thing to read and one thing to do, with one yellow button. Lists and choices are folded away. "All steps" lets someone jump around, undo things and see the results of the check. The app remembers finished steps in its temporary files, so people can stop after any of them.
 
@@ -56,7 +56,8 @@ Moves the passwords from Chrome, Edge, Brave or Firefox into Bitwarden.
 2. They export their passwords to a file and choose it. The app finds passwords that are reused, easy to guess (by the same measure Bitwarden uses) or in known leaks.
 3. They import the file into Bitwarden themselves and confirm that it worked.
 4. The app deletes the file, checks that it's gone, and offers to delete other password files in the same folder or the Recycle Bin.
-5. It saves `Password to-do list.html` on the desktop, with a change-password link for each site. The page works without the app and never says why a site is on it.
+5. The person ticks the sites they don't use any more. Those go to the next step instead of the to-do list.
+6. It saves `Password to-do list.html` on the desktop, with a change-password link for each site. The page works without the app and never says why a site is on it.
 
 What happens to the passwords:
 
@@ -66,6 +67,19 @@ What happens to the passwords:
 - The old browser keeps its passwords until the last item on the to-do list.
 
 The tests use made-up passwords only. They record everything the app sends, then search the computer for any password left in a file.
+
+## Closing unused accounts
+
+Goes through unwanted accounts one at a time: open the page, sign in, close it, next. It never connects to anyone's email, so there's nothing to register with Google or Microsoft. The names come from four places:
+
+- The sites in the password file that the person ticked.
+- Known leaks. If they type their email address, it's sent to [XposedOrNot](https://xposedornot.com), and nothing else is.
+- A search for old welcome emails, which the app opens in their own Gmail. Outlook has no address for a search, so the screen says what to type. They look through it themselves and type the names in the app.
+- Google's own page of apps they use Google to sign in to.
+
+Email, banks and other big accounts are never offered, only warned about if someone types one in. The app can't see whether an account is really closed, so the person says so. What's left can go on the desktop as `Accounts to close.html`. Until then, only names are kept, with the window's temporary files.
+
+The closing pages in `core/src/data/closing-pages.json` are a snapshot of [JustDeleteMe's list](https://github.com/jdm-contrib/jdm), under the license beside it. `tools/closing-pages.py` makes it, and leaves out links that aren't on the company's own site. Other sites open at their front page.
 
 ## Removing old browsers
 
@@ -108,6 +122,7 @@ Not yet confirmed by a person on Windows Home, Windows 10 or a standard account.
 - `core/src/passwords.rs`: reads a password file and decides which sites need a new password.
 - `core/src/moving.rs`: remembers which files were chosen, so the screens can't name a file to delete.
 - `core/src/todo.rs`: the to-do page and its links. The list of links is [Apple's](https://github.com/apple/password-manager-resources), under the license beside it.
+- `core/src/closing.rs`: which company an account belongs to, and the only account pages the app may open.
 - `core/src/windows_passwords.rs`: choosing a file, the Recycle Bin, and the only code that uses the internet from the window.
 - `app/`: the window. Its screens are plain web pages in `app/ui`. `app.js` draws one screen at a time, and each step has a file of its own.
 - `tests/`: runs the built program on GitHub's Windows machines and compares it with Windows' own tools.

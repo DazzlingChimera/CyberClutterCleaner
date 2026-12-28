@@ -1,5 +1,5 @@
 "use strict";
-// Step 6: what's better now, the emergency card, and removing the app. Undo lives here too.
+// Step 7: what's better now, the emergency card, and removing the app. Undo lives here too.
 // Shown when the app is opened again later as well, so there's always a way back.
 function undoFold(on) {
   return fold("Undo what this app switched on", el("p", "soft", "This puts everything below back as it was. It doesn't turn the firewall off, bring back removed browsers, or change your passwords and accounts."),

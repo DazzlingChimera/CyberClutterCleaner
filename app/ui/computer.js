@@ -1,5 +1,5 @@
 "use strict";
-// Step 5: things that may not belong, Windows' own protection, and what Windows collects.
+// Step 6: things that may not belong, Windows' own protection, and what Windows collects.
 const kept = new Set();
 // These can end in a restart, which closes this app, so they come last.
 const RESTART = ["updates", "windows-version"];

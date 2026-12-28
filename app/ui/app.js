@@ -42,6 +42,9 @@ const PAGE_BUTTONS = {
   microsoftapps: "Open connected apps",
   microsoftpassword: "Open Microsoft password",
   apple: "Open Apple's account page",
+  gmailwelcome: "Open the search in Gmail",
+  googlelinked: "Open linked apps",
+  outlookmail: "Open Outlook",
   location: "Open Location",
   taskbar: "Open Taskbar settings",
   clipboard: "Open Clipboard",
@@ -95,10 +98,11 @@ function boxes(id, offers, on) {
 const ticked = (id) => [...document.querySelectorAll("#" + id + " input:checked")].map((b) => b.value);
 
 // Opens one of the app's listed pages. The yellow button is this one first, and Next once it's been pressed.
-function pageButton(page) {
-  const b = button(PAGE_BUTTONS[page], () => {
+const pageButton = (page) => opener({ text: PAGE_BUTTONS[page], work: () => call("open_page", { page }) });
+function opener({ text, work }) {
+  const b = button(text, () => {
     b.disabled = true;
-    call("open_page", { page }).then(() => {
+    work().then(() => {
       if (!b.isConnected) return;
       say("Opened in another window. Come back here when you're done.");
       b.classList.remove("first");
@@ -112,6 +116,7 @@ function pageButton(page) {
 /* One screen:
    title, text   what to do, in a few words and then a few sentences
    page          a page to open for it
+   opens         or something else to open, as { text, work }
    body          anything else to show
    yes, go       the yellow button and what it does
    other         [text, work] for a second answer, if there is one
@@ -122,10 +127,11 @@ function show(s) {
   $("text").textContent = s.text || "";
   $("text").hidden = !s.text;
   $("body").onchange = null;
-  $("body").replaceChildren(...(s.page ? [pageButton(s.page)] : []), ...(s.body || []));
+  const opens = s.page ? pageButton(s.page) : s.opens ? opener(s.opens) : null;
+  $("body").replaceChildren(...(opens ? [opens] : []), ...(s.body || []));
   $("next").hidden = !s.go;
   $("next").textContent = s.yes || "Next";
-  $("next").className = s.page ? "plain-button" : "primary";
+  $("next").className = opens ? "plain-button" : "primary";
   $("next").disabled = false;
   $("next").onclick = s.go || null;
   $("other").hidden = !s.other;
@@ -159,6 +165,7 @@ let started = false, part = null;
 const PARTS = [
   { id: "browser", title: "Firefox and your password manager", about: "A safer browser, with Bitwarden to look after your passwords.", open: () => openBrowser() },
   { id: "passwords", title: "Move your passwords", about: "Out of your old browser and into Bitwarden.", open: () => openPasswords() },
+  { id: "closing", title: "Close accounts you don't use", about: "Fewer old accounts means fewer places to be hacked.", open: () => openClosing() },
   { id: "old", title: "Remove old browsers", about: "Chrome and others like it, once everything is moved.", open: () => openOld() },
   { id: "accounts", title: "Protect your big accounts", about: "Your email first, then your bank.", open: () => openAccounts() },
   { id: "computer", title: "Protect this computer", about: "Finds things that don't belong, and turns down tracking.", open: () => openComputer() },
