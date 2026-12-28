@@ -1,5 +1,5 @@
 "use strict";
-// Step 4, the big accounts: is anyone else in the email, then a new password and a second lock.
+// Step 5, the big accounts: is anyone else in the email, then a new password and a second lock.
 // The app can't see any account. The person looks and answers, so it never says an account is safe.
 const step = (text, page, yes) => ({ text, page, yes });
 const SIGN_IN = "If it asks you to sign in, check that the address at the top is ";

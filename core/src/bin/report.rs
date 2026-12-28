@@ -8,6 +8,7 @@
 //! `report back ads,edge` change it, `report everything-back` undoes all of it, `report firewall` turns the firewall on.
 //! `report browsers` lists the old browsers. `report remove`, `report left` and `report forget`, each with a name from that list,
 //! remove one, say whether anything it saved is still here, and delete that.
+//! `report closing tumblr.com` says how an account is closed, and `report forgotten sam@example.com` which companies lost that address.
 use tuneup_core::firefox::Item;
 use tuneup_core::moving::Moving;
 use tuneup_core::{quiet, removing_system, setup_system};
@@ -49,6 +50,8 @@ fn main() {
             let page = m.save(&gone.sites.iter().map(|s| s.name.clone()).collect::<Vec<_>>()).unwrap();
             print(&serde_json::json!({ "deleted": gone, "page": page }));
         }
+        ["closing", id] => print(&(tuneup_core::closing::about(id), tuneup_core::closing::link(id))),
+        ["forgotten", address] => print(&tuneup_core::closing::forgotten(address, &tuneup_core::passwords_system::ask_forgotten).unwrap()),
         // The tests start this program where the app would start itself.
         ["--admin", ..] => std::process::exit(setup_system::admin(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>()) as i32),
         _ => {

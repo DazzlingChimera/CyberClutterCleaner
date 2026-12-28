@@ -119,6 +119,10 @@ def main():
     check("only the famous password is in a real leak", [s for s in sites if sites[s]["leaked"]], ["tuneup-forum.net"])
     check("reused password is noticed", sites["google.com"]["same_as"], ["tuneup-petshop.com"])
 
+    # The real list of leaked addresses, with an address that isn't anyone's.
+    forgotten = {a["name"] for a in report("forgotten", "test@example.com")}
+    check("real list of leaked addresses answers", len(forgotten) > 20 and "Google" not in forgotten)
+
     # Everything it sends, with copies of the file beside it and in the bin.
     shutil.copy(MADE_UP, os.path.join(DOWNLOADS, "Google Passwords (1).csv"))
     binned = os.path.join(DOWNLOADS, "Thrown away.csv")

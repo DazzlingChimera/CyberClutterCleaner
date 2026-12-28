@@ -265,7 +265,19 @@ def opens(page, title):
                              capture_output=True, text=True).stdout
         if title in now: return True
     print("      the window says", ascii(now.strip()))
+    print("      and the page:", ascii(page_text())[:1500])
+    picture("not-" + page)
     return False
+
+
+def page_text():
+    """What a screen reader gets from the front Firefox window."""
+    return subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -A UIAutomationClient, UIAutomationTypes;"
+        "$w=(Get-Process firefox | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowHandle;"
+        "$ui=[Windows.Automation.AutomationElement];$find={$ui::FromHandle($w).FindAll('Descendants',[Windows.Automation.Condition]::TrueCondition)};"
+        "& $find | Out-Null;Start-Sleep 3;"  # Firefox only starts answering once it's been asked.
+        "(& $find | ForEach-Object {$_.Current.Name} | Where-Object {$_} | Select-Object -Unique) -join ' | '"],
+        capture_output=True, text=True).stdout.strip()
 
 
 def picture(name):

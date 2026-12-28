@@ -3,6 +3,7 @@
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tuneup_core::card::Card;
+use tuneup_core::closing::{self, Account};
 use tuneup_core::firefox::{Item, Setup};
 use tuneup_core::moving::{Chosen, Deleted, Moving};
 use tuneup_core::oldbrowsers::OldBrowser;
@@ -133,6 +134,25 @@ async fn todo_save(app: AppHandle, sites: Vec<String>) -> Result<String, String>
 #[tauri::command]
 async fn todo_open(app: AppHandle) -> Result<(), String> { moving(app, |m| m.open_page()).await }
 
+/// Closing accounts. The screens only pass names around. The addresses stay in `closing`.
+#[tauri::command]
+fn closing_about(ids: Vec<String>) -> Vec<Account> { ids.iter().map(|i| closing::about(i)).collect() }
+
+#[tauri::command]
+fn closing_search(typed: String) -> Vec<Account> { closing::search(&typed) }
+
+#[tauri::command]
+async fn closing_open(id: String) -> Result<(), String> { work(move || closing::open(&id)).await? }
+
+/// Sends this email address to XposedOrNot. The screen says so first.
+#[tauri::command]
+async fn closing_forgotten(address: String) -> Result<Vec<Account>, String> {
+    work(move || closing::forgotten(&address, &tuneup_core::passwords_system::ask_forgotten)).await?
+}
+
+#[tauri::command]
+async fn closing_save(ids: Vec<String>) -> Result<String, String> { work(move || closing::save(&ids)).await? }
+
 /// Whether to stay open once more, because the password file is still there.
 fn hold(app: &AppHandle) -> bool { app.state::<Passwords>().try_lock().is_ok_and(|mut m| m.hold()) }
 
@@ -152,7 +172,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![quick_check, open_page, computer_check, firewall_on, quiet_setup, quiet_change,
             switched_on, undo_everything, card_make, can_remove, remove_app, firefox_setup, firefox_change,
             old_browsers, old_browser_remove, old_browser_left, old_browser_forget,
-            passwords_choose, passwords_read, passwords_delete, passwords_delete_others, todo_save, todo_open, close])
+            passwords_choose, passwords_read, passwords_delete, passwords_delete_others, todo_save, todo_open,
+            closing_about, closing_search, closing_open, closing_forgotten, closing_save, close])
         .manage(Passwords::default())
         .manage(Mutex::<Card>::default())
         .setup(|app| {

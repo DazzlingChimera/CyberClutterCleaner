@@ -148,17 +148,46 @@ try {
     if (-not (Test-Path $file)) { throw 'The file went too early' }
     GoTo 'Did they arrive?'
     Press (Find 'Button' 'Yes, delete the password file')
-    Find 'Text' 'The file is deleted' 30 | Out-Null
+    $unused = Find 'CheckBox' 'tuneup-forum.net' 30
     if (Test-Path $file) { throw 'The password file is still there' }
     Picture '11-deleted'
+    # One account nobody uses. It goes to the next step, and not on the to-do list.
+    $unused.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+    Picture '11-unused'
+    Press (Part 'next')
+    Find 'Text' 'The file is deleted' | Out-Null
     Press (Find 'Button' 'Save my to-do list')
     Find 'Button' 'Open the list' 120 | Out-Null
-    if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Password to-do list.html")) { throw 'No list on the desktop' }
+    $list = "$([Environment]::GetFolderPath('Desktop'))\Password to-do list.html"
+    if (-not (Test-Path $list)) { throw 'No list on the desktop' }
+    if ((Get-Content $list -Raw) -match 'tuneup-forum') { throw 'The account to close is on the to-do list' }
     Press (Find 'Button' 'Open the list')
     Start-Sleep 8
     Picture '13-list'
     Press (Find 'Button' "No, that's all")
     Press (Find 'Button' 'Carry on')
+
+    # Closing it. The made-up site doesn't exist, so its page isn't opened. Nobody's address is looked up here.
+    Find 'Text' '1 account to close' | Out-Null
+    Press (Part 'next')
+    Find 'Text' 'Close your tuneup-forum.net account' | Out-Null
+    Picture '12-close'
+    Press (Find 'Button' "It's closed")
+    GoTo "Look for accounts you've forgotten"
+    Press (Find 'Button' 'Skip this')
+    Press (Find 'Button' 'Gmail')
+    # Set directly, not typed: keys go to whichever window is in front, and that can be the browser with the to-do list.
+    (Find 'Edit' 'Company name').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('tumb')
+    Press (Find 'Button' 'Tumblr')
+    Find 'Button' 'Remove Tumblr' | Out-Null
+    Picture '12-typed'
+    GoTo 'Close your Tumblr account'
+    Press (Find 'Button' 'Not now')
+    Press (Find 'Button' 'Put the list on my desktop')
+    Find 'Text' 'The list is on your desktop' | Out-Null
+    if ((Get-Content "$([Environment]::GetFolderPath('Desktop'))\Accounts to close.html" -Raw) -notmatch 'https://www.tumblr.com/account/delete') { throw 'The list to close has no link' }
+    GoTo 'That step is done'
+    Press (Part 'next')
 
     # Old browsers. tests/browsers.ps1 removes them for real, after the tests that still need them.
     Find 'Button' 'Skip this step' | Out-Null

@@ -133,7 +133,7 @@ fn site_of(url: &str, name: &str) -> (String, String) {
 }
 
 /// A normal website name, and not a router, a numbered address or something odd.
-fn public(host: &str) -> bool {
+pub(crate) fn public(host: &str) -> bool {
     host.contains('.') && host.len() < 254
         && host.split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
         && psl::suffix(host.as_bytes()).is_some_and(|s| s.is_known()) && psl::domain_str(host).is_some()

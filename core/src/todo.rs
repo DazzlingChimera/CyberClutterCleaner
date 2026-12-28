@@ -60,7 +60,7 @@ pub fn link(site: &Site, has_page: &dyn Fn(&str) -> bool) -> Link {
     Link::Home(format!("https://{}/", site.host))
 }
 
-fn safe(text: &str) -> String {
+pub(crate) fn safe(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
 

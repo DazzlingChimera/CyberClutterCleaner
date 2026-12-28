@@ -1,5 +1,6 @@
 //! The password move, from choosing the file to the to-do page. It remembers which files were
 //! chosen, so the screens can only ask to delete "the chosen files" and never name one themselves.
+use crate::closing::{self, Account};
 use crate::facts::Read;
 use crate::passwords::{self, Copy, Report, Site};
 use crate::passwords_system as system;
@@ -27,6 +28,8 @@ pub struct Deleted {
     /// Whether every password was compared with known leaks. If not, no site can be called fine.
     pub all_checked: bool,
     pub sites: Vec<Site>,
+    /// The ones that could be closed instead, by name, and how the closing step knows them.
+    pub closable: Vec<(String, Account)>,
 }
 
 /// The internet and the real Recycle Bin. The tests must never touch either.
@@ -89,7 +92,7 @@ impl Moving {
         let mut sites: Vec<Site> = self.sites.values().cloned().collect();
         todo::sort(&mut sites);
         Ok(Deleted { others: self.others.iter().map(|o| o.shown.clone()).collect(), clouds: self.clouds.clone(),
-            all_checked: self.unchecked.is_empty(), sites })
+            all_checked: self.unchecked.is_empty(), closable: closing::offered(&sites), sites })
     }
 
     /// Only the ones `delete` just listed.

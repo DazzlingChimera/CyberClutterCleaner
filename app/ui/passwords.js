@@ -96,7 +96,7 @@ async function remove(stop) {
   for (const c of d.clouds) list.push(c === "OneDrive"
     ? { title: "Remove the copy online", text: "The file was in a folder that OneDrive copies to the internet. Choose Recycle bin on the left, and delete the password file there.", page: "onedrivesite" }
     : { title: "Remove the copy online", text: "The file was in a folder that " + c + " copies to the internet. Sign in to " + c + " on its website, look under deleted files, and delete the password file there." });
-  const after = () => (stop ? show({ title: "The file is deleted", text: "We checked that it's gone. Your passwords are still in your old browser.", yes: "Try again", go: openPasswords, other: ["Do this another day", allParts] }) : pickSites(d));
+  const after = () => (stop ? show({ title: "The file is deleted", text: "We checked that it's gone. Your passwords are still in your old browser.", yes: "Try again", go: openPasswords, other: ["Do this another day", allParts] }) : pickUnused(d, pickSites));
   if (list.length) walk(list, { span: [.8, .85], after }); else after();
 }
 
@@ -116,8 +116,8 @@ function pickSites(d) {
   if (!d.sites.length) return another("The file is deleted", "We checked that it's gone.");
   if (risky.length) body.push(boxes("sites", offers(risky), true));
   if (fine.length) body.push(fold(n(fine.length, "other site", "other sites") + (d.all_checked ? " with nothing to fix" : ", not checked for leaks"), boxes("fine", offers(fine), false)));
-  show({ title: "The file is deleted", text: (risky.length ? n(risky.length, "site is", "sites are") + " worth a new password. " : "") + "You don't have to do that today. We'll put a list on your desktop, without the reasons shown here. Untick any site you don't use.",
-    body, yes: "Save my to-do list", go: () => save(d), other: ["I don't want a list", () => another("No list, then", "You can still change passwords whenever you like.")] });
+  show({ title: "The file is deleted", text: (risky.length ? n(risky.length, "site is", "sites are") + " worth a new password. " : "") + "You don't have to do that today. We'll put a list on your desktop, without the reasons shown here.",
+    back: d.back, body, yes: "Save my to-do list", go: () => save(d), other: ["I don't want a list", () => another("No list, then", "You can still change passwords whenever you like.")] });
   const count = () => { $("next").disabled = !(ticked("sites").length + ticked("fine").length); };
   $("body").onchange = count;
   count();

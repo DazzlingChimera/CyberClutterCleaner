@@ -1,5 +1,5 @@
 "use strict";
-// Step 3: removing Chrome and other browsers built on it, one at a time, once nothing in them is needed.
+// Step 4: removing Chrome and other browsers built on it, one at a time, once nothing in them is needed.
 async function openOld() {
   working("Looking for old browsers", "This takes a moment.");
   let list;

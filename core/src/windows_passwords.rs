@@ -1,5 +1,5 @@
 //! What the password move needs from Windows: choosing a file, the Recycle Bin, the desktop, and
-//! the only two kinds of question the app asks over the internet.
+//! the only three kinds of question the app asks over the internet.
 use crate::facts::Read;
 use crate::passwords::{self, Copy};
 use crate::windows_common::*;
@@ -35,6 +35,19 @@ pub fn ask_leaks(start: &str) -> Read<String> {
     r.body_mut().read_to_string().map_err(say)
 }
 
+/// Which known leaks an email address was in, from XposedOrNot. It's free and needs no account.
+/// https://xposedornot.com/api_doc
+pub fn ask_forgotten(address: &str) -> Read<String> {
+    let mut r = web().get("https://api.xposedornot.com/v1/breach-analytics").query("email", address).call()
+        .map_err(|e| format!("We couldn't reach the leak list. Check that you're online. ({e})"))?;
+    match r.status().as_u16() {
+        // An address in over 200 leaks gets about 165 KB.
+        200 => r.body_mut().with_config().limit(5 * 1024 * 1024).read_to_string().map_err(say),
+        429 => Err("The leak list is busy. Wait an hour, then try again.".into()),
+        other => Err(format!("The leak list isn't working right now (it answered {other}). Try again later.")),
+    }
+}
+
 /// Whether a site has the standard change-password address. Some sites say yes to every address,
 /// so one that can't exist is asked for too. https://www.w3.org/TR/change-password-url/
 pub fn has_change_page(host: &str) -> bool {
@@ -54,6 +67,14 @@ pub fn bins(file: &Path) -> Vec<Copy> {
 }
 
 pub fn desktop() -> Read<PathBuf> { known_folder(&FOLDERID_Desktop) }
+
+/// A page from `closing`. In Firefox if it's there, because that's where Bitwarden's button is.
+pub fn open_link(address: &str) -> Read<()> {
+    if !address.starts_with("https://") { return Err("That isn't a secure address.".into()); }
+    if crate::setup_system::open_firefox(Some(address)).is_ok() { return Ok(()); }
+    let r = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(address), None, None, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL) };
+    if r.0 as isize > 32 { Ok(()) } else { Err("Windows couldn't open that page.".into()) }
+}
 
 pub fn open_file(path: &Path) -> Read<()> {
     let r = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(path.as_os_str()), None, None, windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL) };
