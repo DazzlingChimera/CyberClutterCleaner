@@ -176,8 +176,8 @@ try {
     GoTo "Look for accounts you've forgotten"
     Press (Find 'Button' 'Skip this')
     Press (Find 'Button' 'Gmail')
-    (Find 'Edit' 'Company name').SetFocus()
-    [Windows.Forms.SendKeys]::SendWait('tumb')
+    # Set directly, not typed: keys go to whichever window is in front, and that can be the browser with the to-do list.
+    (Find 'Edit' 'Company name').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('tumb')
     Press (Find 'Button' 'Tumblr')
     Find 'Button' 'Remove Tumblr' | Out-Null
     Picture '12-typed'
